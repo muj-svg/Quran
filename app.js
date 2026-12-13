@@ -95,12 +95,56 @@ function change(p,v){
  if(screen==='fresh'){draw();ask(v?'هل أنجزت خطوات الوجه وتكراره خارج العداد؟':'إلغاء إنجاز الوجه مع إبقاء سجل التكرار؟',()=>mark(screen,[p],v))}
  else mark(screen,[p],v)
 }
+const reviewAdvice=['','أعد حفظ موضع التعثر ثم كرره 5 مرات.','كرر الآيات التي تعثرت فيها 3 مرات.','صحّح مواضع الخطأ فقط.','اكتفِ بالمراجعة المعتادة مرة واحدة.']
+function reviewHistory(p){
+ const dated=Object.entries(state.assessments||{}).filter(([k])=>k.endsWith('|'+p)&&valid(k.slice(0,10))).map(([k,v])=>({...v,date:day(k.slice(0,10))})).sort((x,y)=>y.date-x.date)
+ const legacy=!dated.length&&(state.notes[p]||state.ratings[p]||state.weak[p])?{score:state.ratings[p]||0,note:state.notes[p],issue:state.weak[p]}:null
+ return {previous:dated.find(v=>v.date>=a.cycle-6&&v.date<a.cycle)||dated.find(v=>v.date<d)||state.legacyReviews?.[p]||legacy,current:dated.find(v=>v.date===d)}
+}
+function reviewBlock(p){
+ const {previous:v,current:c}=reviewHistory(p)
+ const label=v?.date==null?'تقييم سابق':v.date>=a.cycle-6&&v.date<a.cycle?'الجولة السابقة':'آخر تقييم سابق'
+ const advice=reviewAdvice[(c||v)?.score]
+ const summary=x=>'<b>'+esc(strength[x.score])+'</b>'+(x.issue?' · '+esc(x.issue):'')+(x.note?'<div class="reviewNote">'+esc(x.note)+'</div>':'')
+ return `<div class="reviewBox">
+ ${v?'<small>'+label+(v.date!=null?' · <bdi>'+iso(v.date)+'</bdi>':'')+'</small>'+summary(v):'<small>لا يوجد تقييم سابق</small>'}
+ ${c?'<small>تقييم '+(d===today()?'اليوم':iso(d))+'</small>'+summary(c):''}
+ ${advice?'<div class="tip">اقتراح · '+advice+'</div>':''}
+ </div><div class="quick" aria-label="تقييم الوجه ${p}">${strength.slice(1).map((t,i)=>`<button aria-pressed="${c?.score===i+1}" onclick="quickRate(${p},${i+1})">${t}</button>`).join('')}</div>
+ <button class="editReview" onclick="editReview(${p})">تعديل التقييم والملاحظات ‹</button>`
+}
+function quickRate(p,score,issue,note){
+ const next=structuredClone(state),{previous,current}=reviewHistory(p),val={score,issue:issue??(score===4?'':current?.issue??previous?.issue??''),note:note??current?.note??''}
+ next.assessments??={}
+ if(previous&&previous.date==null){next.legacyReviews??={};next.legacyReviews[p]=previous}
+ next.assessments[iso(d)+'|'+p]=val
+ if(!Object.keys(next.assessments).some(k=>k.endsWith('|'+p)&&k.slice(0,10)>iso(d))){
+  next.notes[p]=val.note;next.weak[p]=val.issue;next.ratings[p]=score
+ }
+ if(save(next,true)){
+  $('modal').close()
+  const el=$('rev'+p),top=el.getBoundingClientRect().top
+  el.innerHTML=reviewBlock(p)
+  scrollBy(0,el.getBoundingClientRect().top-top)
+  toast('حُفظ تقييم الوجه '+p)
+ }
+}
+function editReview(p){
+ const {previous,current}=reviewHistory(p),v=current||previous||{}
+ const m=$('modal')
+ m.innerHTML=`<h3>تقييم الوجه ${p}</h3><label class="line">قوة الحفظ<select id="rscore">${options(strength.map((t,i)=>[i,t]),v.score||0)}</select></label>
+ <label class="line">الخطأ<select id="rissue">${options(['','نسيان','تردد','تشابه آيات','ضعف الوصل','خطأ في الضبط'].map(t=>[t,t||'لا يوجد']),v.issue)}</select></label>
+ <label>ملاحظات التسميع<textarea id="rnote" rows="3" maxlength="4000">${esc(current?.note)}</textarea></label>
+ <div class="actions">${btn('إلغاء',"$('modal').close()")}${btn('حفظ التقييم',"quickRate("+p+",+$('rscore').value,$('rissue').value,$('rnote').value)",'primary')}</div>`
+ m.showModal()
+}
+
 function tasks(){
  const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
  return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
- <p>${ranges(ps)}</p><small>${ps.length?'التفاصيل المطلوبة تحت كل وجه':k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
+ <p>${ranges(ps)}</p>${k==='r'?'<small>التقييم اختياري ولا يغيّر الورد. سجّل الإنجاز بعلامة ✓ أو بإتمام الجميع.</small>':''}<small>${ps.length?'التفاصيل المطلوبة تحت كل وجه':k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
  ${ps.length?'<div class="actions"><strong>المنجز '+n+' من '+ps.length+'</strong>'+(n<ps.length?btn('إتمام الجميع','markAll()'):'✓')+'</div>':''}</section>`+
- ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${portionLabel(p,k)}</small><div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
+ ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${portionLabel(p,k)}</small>${k==='r'?'<div id="rev'+p+'">'+reviewBlock(p)+'</div>':''}<div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
 }
 function begin(p){go('practice',p)}
 const practiceKind=()=>stack.at(-1)?.[0]==='y'?'y':'fresh'
@@ -200,7 +244,7 @@ function settings(){
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام بدءًا من اليوم 33 عند الانتظام. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 14 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 15 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
