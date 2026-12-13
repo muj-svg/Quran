@@ -6,6 +6,8 @@ const seq=(a,n)=>Array.from({length:Math.max(0,n)},(_,i)=>a+i)
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), valid=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(day(s))&&iso(day(s))===s
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 function migrate(x,now){
+ if(x.reading!=null&&(!obj(x.reading)||!int(x.reading.start,1,604)||!int(x.reading.q,0,604)||!obj(x.reading.log)||Object.entries(x.reading.log).some(([k,v])=>!valid(k)||!int(v,0,604))))throw Error()
+ if(x.actual&&(!valid(x.actual.start)||!Array.isArray(x.actual.old)||!x.actual.old.every(p=>int(p,1,604))||!obj(x.actual.pass)||Object.values(x.actual.pass).some(v=>!Array.isArray(v)||v.some(t=>!Number.isInteger(t)))))throw Error()
  if(x.overall!=null&&!obj(x.overall)||x.spots!=null&&(!Array.isArray(x.spots)||x.spots.some(z=>!int(z.i,-1,113)||!int(z.l,1,z.i<0?604:lengths[z.i])||!int(z.h,z.l,z.i<0?604:lengths[z.i])||!Array.isArray(z.log)||!z.log.length||z.log.some(h=>typeof h.date!=="string"||!valid(h.date)||!int(h.score,1,4)))))throw Error()
  if(!obj(x)||!obj(x.logs)||!obj(x.checks)||!int(x.start??1,1,604)||!int(x.quota??1,0,10)||![30,40].includes(x.mode??40)||x.priorDate&&!valid(x.priorDate))throw Error()
  if(x.start===null||x.quota===null||x.mode===null||x.prior!=null&&typeof x.prior!=='boolean')throw Error()
@@ -30,7 +32,8 @@ function migrate(x,now){
  }
  if(x.known!==undefined&&!obj(x.known))throw Error()
  x.known??={}
- for(const [p,v] of Object.entries(x.known)){
+ if(x.removedPrior!=null&&!obj(x.removedPrior))throw Error()
+ for(const records of [x.known,x.removedPrior||{}])for(const [p,v] of Object.entries(records)){
   if(!int(+p,1,604)||String(+p)!==p||!obj(v))throw Error()
   for(const [i,date] of Object.entries(v))if(!portions[p].some(t=>String(t.i)===i)||!valid(date))throw Error()
  }
@@ -39,24 +42,51 @@ function migrate(x,now){
 }
 function entries(s,d){return Object.keys(s.logs).sort().filter(k=>day(k)<=d&&s.logs[k].count).map(k=>({...s.logs[k],d:day(k)}))}
 const ck=(d,t,p)=>iso(d)+'|'+t+'|p'+p
+function linkProgress(s,past,d){
+ const map=new Map(),rule=s.actual
+ if(!rule||d<day(rule.start))return null
+ for(const l of past)for(const p of l.pages)map.set(p,{first:l.d+2,days:[],ready:rule.old.includes(p)?day(rule.start):Infinity})
+ for(const [key,v] of Object.entries(s.checks)){
+  if(!v||!key.includes('|l|p'))continue
+  const x=map.get(+key.slice(14)),n=day(key.slice(0,10))
+  if(x&&n>=x.first&&n<=d)x.days.push(n)
+ }
+ for(const [p,x] of map){
+  let last=x.first-1,gap=-Infinity
+  x.days.sort((a,b)=>a-b)
+  for(const [i,n] of x.days.entries()){
+   if(n-last>7)gap=n
+   last=n
+   if(i>=29&&gap===-Infinity){x.ready=Math.min(x.ready,Math.max(day(rule.start),n+1));break}
+   if(i>=29){
+    const ok=(rule.pass[p]||[]).find(t=>t>=Math.max(gap,n)&&t<=d&&t<=n+6)
+    if(ok!=null){x.ready=Math.min(x.ready,ok+1);break}
+   }
+  }
+  x.needs=gap!==-Infinity&&x.days.length>=30&&x.ready===Infinity
+ }
+ return map
+}
 function review(s,a,d,pre){
+ const progress=linkProgress(s,a,d)
+
  const base=Math.min(pre.base,a.length?a[0].d+32:Infinity)
- if(d<base)return {base,groups:[],old:[],r:[],miss:[],mature:new Set()}
+ if(d<base)return {progress,base,groups:[],old:[],r:[],miss:[],mature:new Set()}
  const cycle=d-(d-base)%6
- const aged=c=>a.filter(l=>l.d<=c-27).flatMap(l=>l.pages)
- const mature=new Set(aged(cycle))
- const collect=(c,end)=>[...new Set([...pre.times].filter(([p,t])=>t<=end).map(([p])=>p).concat(aged(c)))].sort((a,b)=>a-b)
+ const aged=c=>progress?[...progress].filter(([p,x])=>x.ready<=c).map(([p])=>p):a.filter(l=>l.d<=c-27).flatMap(l=>l.pages)
+ const mature=new Set(aged(progress?d:cycle))
+ const collect=(c,end)=>[...new Set([...pre.times].filter(([p,t])=>t<=end).map(([p])=>p).concat(aged(progress?end:c)))].sort((a,b)=>a-b)
  const old=collect(cycle,d),dates=seq(cycle-6,12).map(i=>iso(i)+'|r|p')
  const miss=cycle===base?[]:collect(cycle-6,cycle-1).filter(p=>!dates.slice(0,6).some(k=>s.checks[k+p]))
  let rest=[...new Set([...miss,...old])],groups=[]
  for(let i=0;i<6;i++){
-  const available=rest.filter(p=>mature.has(p)||pre.times.get(p)<=cycle+i)
+  const available=rest.filter(p=>(progress?progress.get(p)?.ready<=cycle+i:mature.has(p))||pre.times.get(p)<=cycle+i)
   let g=available.slice(0,Math.ceil(available.length/(6-i)))
   groups.push(g)
   const assigned=new Set(g)
   rest=cycle+i<d?rest.filter(p=>!s.checks[dates[6+i]+p]):rest.filter(p=>!assigned.has(p))
  }
- return {base,cycle,old,groups,r:groups[d-cycle],miss,mature}
+ return {progress,base,cycle,old,groups,r:groups[d-cycle],miss,mature}
 }
 function plan(s,d){
  const a=entries(s,d),past=a.filter(l=>l.d<d),pre=previous(s,d),rp=review(s,past,d,pre),old=rp.mature
@@ -82,6 +112,7 @@ function forecast(s,d,q){
  for(let i=d;i<=d+7;i++){
   let a=plan(sim,i)
   if(i>d){out.push(a);sim.logs[iso(i)]={pages:a.fresh,mode:a.m,count:a.fresh.length}}
+  if(s.actual)for(let p of a.l)sim.checks[ck(i,'l',p)]=true
   for(let p of a.r)sim.checks[ck(i,'r',p)]=true
  }
  return out
@@ -116,4 +147,34 @@ function include(s,ps,id,date){
   }
  }
  return [...new Set(added)]
+}
+function readInfo(r,n){
+ if(!r)return null
+ const total=Object.entries(r.log).reduce((sum,[k,v])=>sum+(day(k)<=n?v:0),0)
+ const done=r.log[iso(n)]||0,left=Math.max(0,r.q-done)
+ const next=(r.start-1+total)%604+1
+ return {total,done,left,next,pages:seq(0,left).map(i=>(next+i-1)%604+1)}
+}
+function priorChange(s,kind,low,high){
+ const next=structuredClone(s),undo=kind==='undo',delta={}
+ const source=undo?s.removedPrior:s.known
+ if(kind==='range'&&(!int(low,1,604)||!int(high,low,604)))return null
+ if(!['range','surah','all','undo'].includes(kind))return null
+ for(const [p,v] of Object.entries(source||{})){
+  if(kind==='range'&&(+p<low||+p>high))continue
+  for(const [i,date] of Object.entries(v)){
+   if(kind==='surah'&&+i!==low)continue
+   if(undo){
+    next.known[p]??={}
+    next.known[p][i]??=date
+   }else{
+    delete next.known[p][i]
+    if(!Object.keys(next.known[p]).length)delete next.known[p]
+   }
+   delta[p]??={};delta[p][i]=date
+  }
+ }
+ if(undo)delete next.removedPrior
+ else next.removedPrior=delta
+ return {next,delta,pages:Object.keys(delta).map(Number)}
 }

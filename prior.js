@@ -61,3 +61,33 @@ function configure(){
  const t=plan(next,today())
  ask('البداية من الوجه '+start+'. '+(added.length?'ستضاف أوجه إلى المراجعة بعدد '+added.length+'. ':'لن تُعدّ الأوجه المتجاوزة محفوظة تلقائيًا. ')+'ستبقى جميع سجلاتك. '+(t.done.length>=t.q?'يطبّق التغيير على الدرس القادم.':'المتبقي اليوم · '+ranges(t.fresh.filter(p=>!t.done.includes(p)))),finish)
 }
+function managePrior(){
+ const pages=Object.keys(state.known).map(Number),ids=new Set(Object.values(state.known).flatMap(v=>Object.keys(v).map(Number)))
+ const list=names.map((n,i)=>[i,n]).filter(([i])=>ids.has(i))
+ return `<section><h3>المحفوظ السابق</h3><small>عدد الأوجه التي تشمل محفوظًا سابقًا · ${pages.length}</small>
+ ${pages.length?'<p>'+ranges(pages)+'</p>':''}
+ ${state.removedPrior?btn('التراجع عن آخر حذف',"previewRemoval('undo')",'full primary'):''}
+ ${link('إضافة محفوظ سابق','prior',0,'full')}</section>
+ ${pages.length?`<section><h3>ما الذي تريد حذفه؟</h3>
+ <label>طريقة التحديد<select class="full" id="delKind" onchange="switchRemove()"><option value="surah">سورة</option><option value="range">وجه أو مجموعة أوجه</option><option value="all">جميع المحفوظ السابق</option></select></label>
+ <div id="surSel"><label>السورة<select class="full" id="delSur">${options(list,list[0][0])}</select></label><small>يُحذف الجزء المسجّل من السورة فقط، وتبقى السور المشتركة معها في الوجه.</small></div>
+ <div id="rangeSel" hidden><label class="line">من الوجه<input type="number" inputmode="numeric" id="delFirst" value="${pages[0]}"></label><label class="line">إلى الوجه<input type="number" inputmode="numeric" id="delLast" placeholder="اختياري"></label><small>اترك الحقل الثاني فارغًا لحذف وجه واحد.</small></div>
+ ${btn('معاينة الحذف',"previewRemoval($('delKind').value)",'full primary')}</section>`:''}
+ <section><small>يبقى سجل الحفظ والتلاوة والتقييمات. قد يعود الوجه المحذوف إلى الحفظ الجديد بحسب نقطة البداية. يمكنك التراجع عن آخر حذف حتى تنفّذ حذفًا آخر.</small></section>`
+}
+function switchRemove(){
+ $('surSel').hidden=$('delKind').value!=='surah'
+ $('rangeSel').hidden=$('delKind').value!=='range'
+}
+function previewRemoval(kind){
+ const l=kind==='range'?+$('delFirst').value:+$('delSur')?.value
+ const result=priorChange(state,kind,l,+($('delLast')?.value||l))
+ if(!result)return toast('اختر أوجهًا مرتبة من 1 إلى 604')
+ const {next,pages}=result
+ if(!pages.length)return toast('لا يوجد محفوظ سابق في هذا النطاق')
+ const before=plan(state,today()),after=plan(next,today())
+ const desc=kind==='undo'?'استعادة آخر حذف':kind==='all'?'حذف جميع المحفوظ السابق':kind==='surah'?'حذف المحفوظ السابق من سورة '+names[l]:'حذف المحفوظ السابق للنطاق المحدد'
+ ask(desc+'؟ عدد الأوجه المتأثرة '+pages.length+' ('+ranges(pages)+'). ورد مراجعة اليوم من '+before.r.length+' إلى '+after.r.length+' وجهًا. لن يتغير سجل الحفظ أو التلاوة.',()=>{
+ if(save(next,true)){draw();scrollTo(0,0);toast(kind==='undo'?'استُعيد المحفوظ السابق':'تم الحذف وتحديث الخطة')}
+ })
+}

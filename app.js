@@ -20,7 +20,7 @@ function ask(t,yes){
  const m=$('modal');m.innerHTML='<h3>تأكيد الإجراء</h3><p>'+esc(t)+'</p><div class="actions"><button class="btn" id="no">إلغاء</button><button class="btn primary" id="yes">تأكيد</button></div>'
  $('no').onclick=()=>m.close();$('yes').onclick=()=>{m.close();yes()};m.showModal()
 }
-const labels={prior:'إضافة محفوظ سابق',home:'الرئيسية',wird:'الورد اليومي',plan:'الخطة',statsScreen:'تقدمي',settingsScreen:'الإعدادات',ghareeb:'غريب القرآن',fresh:'الدرس الجديد',y:'تكرار الأمس',l:'الربط',r:'المراجعة',w:'العرض الأسبوعي',practice:'تكرار الحفظ',page:'سجل الوجه',weak:'مواضع الضعف',map:'خريطة المصحف',history:'سجل الإنجاز'}
+const labels={manage:'إدارة المحفوظ السابق',tilawa:'ورد التلاوة',prior:'إضافة محفوظ سابق',home:'الرئيسية',wird:'الورد اليومي',plan:'الخطة',statsScreen:'تقدمي',settingsScreen:'الإعدادات',ghareeb:'غريب القرآن',fresh:'الدرس الجديد',y:'تكرار الأمس',l:'الربط',r:'المراجعة',w:'العرض الأسبوعي',practice:'تكرار الحفظ',page:'سجل الوجه',weak:'مواضع الضعف',map:'خريطة المصحف',history:'سجل الإنجاز'}
 const navs=['home','wird','plan','statsScreen','settingsScreen']
 const btn=(t,fn,c='')=>'<button class="btn '+c+'" onclick="'+fn+'">'+t+'</button>'
 const link=(t,k,p=0,c='')=>btn(t,"go('"+k+"',"+p+")",c)
@@ -32,7 +32,7 @@ function ranges(ps){
  return out.map(([s,e])=>s===e?s:'\u2066'+s+'–'+e+'\u2069').join('، ')||'لا يوجد'
 }
 function go(k,p=0){
- if(k==='prior')d=today();if(navs.includes(k)){stack=[];if(k==='home')d=today();trial=undefined}
+ if(k==='prior'||k==='manage')d=today();if(navs.includes(k)){stack=[];if(k==='home')d=today();trial=undefined}
  else stack.push([screen,arg,scrollY])
  screen=k;arg=p;focusMode=false;draw();scrollTo(0,0)
 }
@@ -43,7 +43,7 @@ function draw(){
  a=plan(state,d);document.documentElement.dataset.theme=state.theme;document.body.classList.toggle('focus',focusMode)
  const active=['practice','fresh','l','r','w','y'].includes(screen)?'wird':navs.includes(screen)?screen:stack[0]?.[0]
  let title=screen==='practice'&&practiceKind()==='y'?'تكرار الأمس':screen==='practice'?(a.m===30?'تكرار الإتقان':'تكرار الحفظ'):labels[screen]
- let content=screen==='home'?home():`<header class="small"><button aria-label="رجوع" onclick="back()">›</button><h1>${title}</h1></header><main class="inner">${({prior:priorScreen,wird:daily,plan:plans,statsScreen:stats,settingsScreen:settings,practice,ghareeb:words,page:detail,weak:weakList,map:mapView,history:historyView}[screen]||tasks)()}</main>`
+ let content=screen==='home'?home():`<header class="small"><button aria-label="رجوع" onclick="back()">›</button><h1>${title}</h1></header><main class="inner">${({manage:managePrior,tilawa:tilawa,prior:priorScreen,wird:daily,plan:plans,statsScreen:stats,settingsScreen:settings,practice,ghareeb:words,page:detail,weak:weakList,map:mapView,history:historyView}[screen]||tasks)()}</main>`
  root.innerHTML=content+'<nav>'+navs.map(k=>`<button class="${active===k?'active':''}" onclick="go('${k}')">${svgIcon(k)}${k==='wird'?'الورد':labels[k]}</button>`).join('')+'</nav>'
  if(locked)root.insertAdjacentHTML('afterbegin','<section>تعذرت قراءة بياناتك. لم نستبدلها. افتح الإعدادات لتصديرها واستعادتها.</section>')
  if(screen==='home')drawHome()
@@ -55,11 +55,11 @@ function drawHome(){
  find('text').textContent=(total===604?100:Math.min(99,Math.round(total/604*100)))+'%'
  find('#arc').setAttribute('stroke-dasharray',total/604*100+' 100');find('#arc').style.opacity=total?1:0
  find('.progress span').textContent=total+' / 604'
- const master=a.m===30,counts=[a.fresh,a.y,a.l,a.r].map(x=>x.length)
- ;[['fresh',master?'الإتقان':'الحفظ الجديد'],['y','تكرار الأمس'],['l','الربط'],['r','المراجعة']].forEach(([key,label],i)=>{
+ const read=readInfo(state.reading,today());const master=a.m===30,counts=[a.fresh,a.y,a.l,a.r].map(x=>x.length)
+ ;[['fresh',master?'الإتقان':'الحفظ الجديد'],['y','تكرار الأمس'],['l','الربط'],['r','المراجعة'],['tilawa','التلاوة']].forEach(([key,label],i)=>{
  const b=document.createElement('button');b.className='row'
- const pic=[ '<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 13h8M8 17h8"/>','<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>',taskIcons.l,icons.wird][i]
- b.innerHTML='<svg viewBox="0 0 24 24">'+pic+'</svg>'+label+'<b>'+counts[i]+'</b><svg viewBox="0 0 16 16"><path d="M11 2L5 8l6 6"/></svg>'
+ const pic=[ '<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 13h8M8 17h8"/>','<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>',taskIcons.l,icons.wird,icons.wird][i]
+ b.innerHTML='<svg viewBox="0 0 24 24">'+pic+'</svg>'+label+'<b>'+(i===4?(read?read.left:'＋'):counts[i])+'</b><svg viewBox="0 0 16 16"><path d="M11 2L5 8l6 6"/></svg>'
  b.onclick=()=>{go(key)};find('#list').append(b)
  })
 }
@@ -73,7 +73,7 @@ function applyQuota(){
  if(save(state,true))toast('حُفظ النصاب');draw()
 }
 const checked=(k,p)=>k==='fresh'?a.done.includes(p):!!state.checks[ck(k==='w'?a.week:d,k,p)]
-function daily(){return dateBar()+quota()+'<section>'+['fresh','y','l','r','w'].map(k=>`<button class="line" onclick="go('${k}')"><div><strong>${labels[k]}</strong><small>${ranges(a[k])}</small></div><b dir="ltr">${a[k].filter(p=>checked(k,p)).length} / ${a[k].length} ‹</b></button>`).join('')+'</section>'+link('مواضع الضعف','weak',0,'full')}
+function daily(){return dateBar()+link('ورد التلاوة اليوم','tilawa',0,'full')+quota()+'<section>'+['fresh','y','l','r','w'].map(k=>`<button class="line" onclick="go('${k}')"><div><strong>${labels[k]}</strong><small>${ranges(a[k])}</small></div><b dir="ltr">${a[k].filter(p=>checked(k,p)).length} / ${a[k].length} ‹</b></button>`).join('')+'</section>'+link('مواضع الضعف','weak',0,'full')}
 function mark(k,ps,v){
  if(k==='fresh'){
  if(v&&ps.some(p=>previous(state,today()).full.has(p)))return toast('هذا الوجه محفوظ سابقًا')
@@ -139,13 +139,32 @@ function editReview(p){
  m.showModal()
 }
 
+function enableActual(){
+ ask('اعتماد الربط بالإنجاز من اليوم؟ تبقى الأوجه التي دخلت المراجعة، ويُحسب الربط المسجل للبقية. العودة للنظام السابق تتطلب استعادة نسخة سابقة.',()=>{
+ const s=structuredClone(state)
+ s.actual={start:iso(today()),old:[...plan(s,today()).mature],pass:{}}
+ if(save(s,true)){draw();toast('تم تفعيل الربط بالإنجاز')}
+ })
+}
+function confirmStable(p){
+ ask('هل سمّعت الجزء المطلوب من الوجه '+p+' غيبًا بعد الانقطاع ووجدته ثابتًا؟ إن احتاج تثبيتًا اختر إلغاء واستمر في ربطه.',()=>{
+ const s=structuredClone(state)
+ ;(s.actual.pass[p]??=[]).push(d)
+ if(save(s,true))draw()
+ })
+}
+function linkBadge(p){
+ const x=a.progress?.get(p)
+ if(!x)return ''
+ return '<small>أيام الربط المنجزة · '+Math.min(30,x.days.length)+' من 30</small>'+(x.ready===d+1?'<strong>يدخل المراجعة غدًا</strong>':x.needs?btn('تقييم الثبات بعد الانقطاع','confirmStable('+p+')','full'):'')
+}
 function tasks(){if(screen==="r"&&a.r.length)return sessionReview();return oldTasks()}
 function oldTasks(){
  const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
  return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
  <p>${ranges(ps)}</p>${k==='r'?'<small>التقييم اختياري ولا يغيّر الورد. سجّل الإنجاز بعلامة ✓ أو بإتمام الجميع.</small>':''}<small>${ps.length?'التفاصيل المطلوبة تحت كل وجه':k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
  ${ps.length?'<div class="actions"><strong>المنجز '+n+' من '+ps.length+'</strong>'+(n<ps.length?btn('إتمام الجميع','markAll()'):'✓')+'</div>':''}</section>`+
- ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${portionLabel(p,k)}</small>${k==='r'?'<div id="rev'+p+'">'+reviewBlock(p)+'</div>':''}<div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
+ ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${portionLabel(p,k)}</small>${k==='l'?linkBadge(p):''}${k==='r'?'<div id="rev'+p+'">'+reviewBlock(p)+'</div>':''}<div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
 }
 function begin(p){go('practice',p)}
 const practiceKind=()=>stack.at(-1)?.[0]==='y'?'y':'fresh'
@@ -187,11 +206,11 @@ function movePage(n){if(int(n,1,604))arg=n;draw();scrollTo(0,0)}
 const fmt=n=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(n*86400000))
 function plans(){
  const tabs='<div class="tabs">'+[['week','7 أيام'],['cycle','الجولة'],['sim','محاكاة']].map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()">${t}</button>`).join('')+'</div>'
- if(tab==='cycle')return tabs+(a.groups.length?`<section><h3>جولة المراجعة · ${a.old.length} وجهًا</h3><small>يُوزّع غير المنجز على الأيام المتبقية. تُقدّم فوائت الجولة السابقة دون تكرارها.</small></section>`+a.groups.map((g,i)=>`<section><div class="flex"><strong>${fmt(a.cycle+i)}</strong>${a.cycle+i===d?'اليوم':a.cycle+i<d?'أُنجز '+g.filter(p=>state.checks[ck(a.cycle+i,'r',p)]).length+' من '+g.length:g.length}</div>${ranges(g)}</section>`).join(''):'<section>تبدأ الجولة الأولى '+(isFinite(a.base)?iso(a.base):'في اليوم 33 من بداية الإنجاز')+'</section>')+link('العرض الأسبوعي','w',0,'full')
+ if(tab==='cycle')return tabs+(a.groups.length?`<section><h3>جولة المراجعة · ${a.old.length} وجهًا</h3><small>يُوزّع غير المنجز على الأيام المتبقية. تُقدّم فوائت الجولة السابقة دون تكرارها.</small></section>`+a.groups.map((g,i)=>`<section><div class="flex"><strong>${fmt(a.cycle+i)}</strong>${a.cycle+i===d?'اليوم':a.cycle+i<d?'أُنجز '+g.filter(p=>state.checks[ck(a.cycle+i,'r',p)]).length+' من '+g.length:g.length}</div>${ranges(g)}</section>`).join(''):'<section>تبدأ الجولة الأولى '+(isFinite(a.base)?iso(a.base):'عند دخول أول وجه للمراجعة')+'</section>')+link('العرض الأسبوعي','w',0,'full')
  const q=tab==='sim'?trial??state.quota:state.quota
  let future=forecast(state,d,q)
  return tabs+(tab==='sim'?`<section><h3>تجربة نصاب من الغد</h3><label class="line">الأوجه اليومية<select onchange="trial=+this.value;draw()">${options(seq(0,11).map(v=>[v,v]),q)}</select></label>نهاية المسار المتوقعة · ${!a.left?'مكتمل':q?iso(d+Math.ceil(a.left/q)):'متوقف'}<small>محاكاة فقط، لا تغيّر إعداداتك.</small></section>`:'')+
- '<section><strong>الأيام السبعة القادمة</strong><small>من واقع المنجز حتى '+iso(d)+'، بافتراض إتمام المراجعة اليوم والالتزام من الغد.</small></section>'+
+ '<section><strong>الأيام السبعة القادمة</strong><small>من واقع المنجز حتى '+iso(d)+'، بافتراض إتمام الربط والمراجعة اليوم والالتزام من الغد.</small></section>'+
  future.map(f=>`<section><div class="flex"><strong>${fmt(f.d)}</strong><small>المجموع ${f.fresh.length+f.y.length+f.l.length+f.r.length}</small></div><details><summary>الجديد ${f.fresh.length} · الأمس ${f.y.length} · الربط ${f.l.length} · المراجعة ${f.r.length}</summary>${['fresh','y','l','r'].map(k=>'<p>'+labels[k]+' · '+ranges(f[k])+'</p>').join('')}</details></section>`).join('')
 }
 function stats(){
@@ -237,16 +256,18 @@ function rate(){
  if(save(next,true)){draw();toast('حُفظ التقييم')}
 }
 function settings(){
- return `<section><strong>المحفوظ السابق</strong><small>أضف سورة أو أوجهًا متفرقة إلى المراجعة دون إعادة حفظها.</small>${link('إضافة محفوظ سابق','prior',0,'full primary')}</section><section><h3>إعداد المسار</h3><label class="line">وجه البداية<input type="number" id="start" value="${state.start}" min="1" max="604"></label>
+ return `<section><strong>المحفوظ السابق</strong><small>أضف سورة أو أوجهًا متفرقة إلى المراجعة دون إعادة حفظها.</small>${link('إضافة محفوظ سابق','prior',0,'full primary')}${link('إدارة المحفوظ السابق','manage',0,'full')}</section><section><h3>إعداد المسار</h3><label class="line">وجه البداية<input type="number" id="start" value="${state.start}" min="1" max="604"></label>
  <label class="line"><input id="prior" type="checkbox" >أضف كل ما قبل البداية كمحفوظ سابق</label>
  <small>ترك الخيار فارغًا يحافظ على المحفوظ المسجّل دون إضافة.</small><label class="line"><input id="ending" type="checkbox" ${state.ending?'checked':''}>تجميع الأوجه الأخيرة وفق الجدول الأصلي</label><small>للمسار المنتظم من الوجه 1 فقط، دون تجاوز 604.</small>
  <label class="line">المظهر<select id="theme" onchange="state.theme=this.value;save();draw()">${options([['auto','تلقائي'],['light','فاتح'],['dark','داكن']],state.theme)}</select></label>
  ${btn('حفظ الإعدادات','configure()','primary full')}</section>${quota()}
+ <section><h3>الربط بالإنجاز</h3><small>خيار إضافي على خطة تكرار. يبدأ الربط بعد تكرار الأمس، ويُحتسب مرة في اليوم لكل وجه. بعد 30 يوم ربط يدخل الوجه المراجعة في اليوم التالي. بعد انقطاع 7 أيام متتالية يلزم تأكيد الثبات. قد يزيد الورد عند استمرار الحفظ مع تفويت الربط.</small>
+ ${state.actual?'<strong>مفعّل منذ '+state.actual.start+'</strong>':btn('تفعيل الربط بالإنجاز','enableActual()','full primary')}</section>
  <section><h3>بياناتي</h3><small>تبقى محليًا على هذا الجهاز. احتفظ بنسخة خارجية قبل حذف التطبيق أو بيانات المتصفح.</small>${btn('تصدير نسخة احتياطية','download()','full')}
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
- <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام بدءًا من اليوم 33 عند الانتظام. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 16 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام وفق الجدول الزمني افتراضيًا. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
+ <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
@@ -328,3 +349,41 @@ function commitSpot(j){
 }
 draw()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('تعذر تجهيز العمل دون اتصال'))
+function tilawa(){
+ const r=state.reading,x=readInfo(r,today())
+ const setup=`<label class="line">النصاب اليومي بالأوجه<input id="rq" type="number" inputmode="numeric" min="0" max="604" value="${r?.q??5}"></label>
+ ${r?'':'<label class="line">وجه البداية<input id="rs" type="number" inputmode="numeric" value="1"></label>'}
+ <small>0 لإيقاف التلاوة مؤقتًا. يبدأ كل يوم من موضع توقفك، دون تراكم الفائت.</small>${btn(r?'حفظ النصاب':'بدء التلاوة','saveRead()','full primary')}`
+ if(!r)return '<section><h3>ختمة التلاوة</h3><small>مستقلة عن خطة الحفظ والمراجعة</small>'+setup+'</section>'
+ const end=x.pages.at(-1)
+ return `<section class="session"><small>تلاوة اليوم · ${iso(today())}</small>
+ <h3>${!r.q?'التلاوة متوقفة':!x.left?'أتممت ورد اليوم':x.next>end?'الأوجه '+x.next+' – 604 ثم 1 – '+end:'الأوجه '+x.next+' – '+end}</h3>
+ ${x.left?span(x.next).split(' — ')[0]+' إلى '+span(end).split(' — ')[1]:''}
+ <progress value="${Math.min(x.done,r.q)}" max="${r.q||1}"></progress>
+ <strong>قرأت ${x.done} · المتبقي ${x.left}</strong>
+ ${x.left?btn('أتممت الورد كاملًا','addRead('+x.left+')','full primary')+`<details><summary>توقفت عند وجه</summary><select id="lastRead">${options(x.pages.map((p,i)=>[i+1,p+' · '+span(p)]),1)}</select>${btn('تسجيل حتى هذا الوجه',"addRead(+$('lastRead').value)",'full')}</details>`:''}
+ </section><section><strong>الوجه التالي · ${x.next}</strong><small>دورات مكتملة من الوجه ${r.start} · ${Math.floor(x.total/604)}</small><small>التقدم في الدورة · ${x.total%604} من 604</small>
+ ${x.done?btn('تصحيح إنجاز اليوم','correctRead()','full'):''}</section>
+ <section><details><summary>تعديل النصاب</summary>${setup}</details></section>
+ <section><details><summary>سجل التلاوة</summary>${Object.entries(r.log).sort().reverse().map(([k,v])=>'<p>'+k+' · '+v+' أوجه</p>').join('')}</details></section>`
+}
+function saveRead(){
+ const s=structuredClone(state),q=+$('rq').value,start=s.reading?.start??+$('rs').value
+ if(!$('rq').value||!int(q,0,604)||!int(start,1,604))return toast('تحقق من النصاب ووجه البداية')
+ s.reading??={start,log:{}};s.reading.q=q
+ if(save(s,true))draw()
+}
+function addRead(n){
+ const date=iso(today()),s=structuredClone(state),r=s.reading,x=readInfo(r,today())
+ if(!int(n,-x.done,x.left))return
+ ask('تسجيل إجمالي تلاوة اليوم '+(x.done+n)+' أوجه؟',()=>{
+ if(date!==iso(today()))return draw()
+ r.log[date]=x.done+n
+ if(save(s,true)){draw();toast('حُفظ ورد التلاوة')}
+ })
+}
+function correctRead(){
+ const n=readInfo(state.reading,today()).done
+ $('modal').innerHTML='<h3>عدد الأوجه التي أتممتها اليوم</h3><select id="correct">'+options(seq(0,n+1).map(i=>[i,i]),n)+'</select>'+btn('متابعة',"$('modal').close();addRead(+$('correct').value-"+n+")",'full primary')+btn('إلغاء',"$('modal').close()",'full')
+ $('modal').showModal()
+}
