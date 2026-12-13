@@ -139,7 +139,8 @@ function editReview(p){
  m.showModal()
 }
 
-function tasks(){
+function tasks(){if(screen==="r"&&a.r.length)return sessionReview();return oldTasks()}
+function oldTasks(){
  const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
  return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
  <p>${ranges(ps)}</p>${k==='r'?'<small>التقييم اختياري ولا يغيّر الورد. سجّل الإنجاز بعلامة ✓ أو بإتمام الجميع.</small>':''}<small>${ps.length?'التفاصيل المطلوبة تحت كل وجه':k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
@@ -214,7 +215,8 @@ function stage(p){
 function mapView(){
  return '<section>'+link('إضافة محفوظ سابق','prior',0,'full')+stages.map((t,i)=>'<span class="chip c'+i+'">'+t+'</span>').join('')+'<small>اختر الوجه لعرض سجله وغريب القرآن.</small></section><div class="map">'+seq(1,604).map(p=>`<button aria-label="الوجه ${p} ${stages[stage(p)]}" class="c${stage(p)}" onclick="go('page',${p})">${p}</button>`).join('')+'</div>'
 }
-function weakList(){
+function weakList(){return spotList(false)+legacyWeak()}
+function legacyWeak(){
  return '<section><h3>مراجعة إضافية</h3><small>لا تغيّر ورد تكرار</small>'+seq(1,604).filter(p=>state.weak[p]||[1,2].includes(state.ratings[p])).map(p=>`<button class="line" onclick="go('page',${p})">الوجه ${p} · ${esc(state.weak[p]||strength[state.ratings[p]])} ‹</button>`).join('')+'</section>'+link('اختر من الخريطة','map',0,'full')
 }
 function detail(){
@@ -244,7 +246,7 @@ function settings(){
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام بدءًا من اليوم 33 عند الانتظام. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 15 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 16 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
@@ -263,5 +265,66 @@ function midnight(){let now=today();if(now!==last&&d===last){d=now;go('home');to
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focusMode)toggleFocus()})
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)midnight()})
 setInterval(midnight,30000)
+function sessionReview(){
+ const ps=a.r,n=ps.filter(p=>checked('r',p)).length
+ return `<section class="session"><small>مراجعة الجولة غيبًا · ${iso(d)}</small><h3>الأوجه ${ranges(ps)}</h3>
+ ${ps.map(p=>lesson(p,'r')).flat().reduce((r,x)=>{let t=r.at(-1);if(t&&t.i===x.i&&t.to+1===x.from)t.to=x.to;else r.push({...x});return r},[]).map(x=>x.name+' '+x.from+' – '+(lengths[x.i]===x.to?'آخرها':x.to)).join('، ')}
+ <progress value="${n}" max="${ps.length}"></progress><strong>المنجز ${n} من ${ps.length}</strong>
+ ${n<ps.length?btn('أتممت الورد كاملًا','markAll()','full primary')+btn('توقفت عند وجه','stopPage()','full'):''}
+ </section><section><strong>تقييم الورد</strong><small>اختياري · تبقى مواضع الضعف مستقلة</small>
+ <div class="quick">${strength.slice(1).map((s,i)=>`<button aria-pressed="${state.overall?.[iso(d)]===i+1}" onclick="setOverall(${i+1})">${s}</button>`).join('')}</div></section>
+ ${spotList(true)}
+ <section><details><summary>تفاصيل الأوجه والغريب والملاحظات</summary>${oldTasks().split('</section>').slice(1).join('</section>')}</details></section>`
+}
+function setOverall(v){
+ const s=structuredClone(state);s.overall??={};s.overall[iso(d)]=v
+ if(save(s,true)){draw();toast('حُفظ التقييم العام')}
+}
+function stopPage(){
+ const m=$('modal')
+ m.innerHTML=`<h3>آخر وجه أتممته</h3><select id="until">${options(a.r.map(p=>[p,p+' · '+portionLabel(p,'r')]),a.r.find(p=>!checked('r',p)))}</select><small>سيُسجّل ما سبق هذا الوجه معه ضمن ورد اليوم.</small><div class="actions">${btn('إلغاء',"$('modal').close()")}${btn('تسجيل',"$('modal').close();mark('r',a.r.slice(0,$('until').selectedIndex+1),true)",'primary')}</div>`;m.showModal()
+}
+function matches(z,p){
+ return z.i===-1?p>=z.l&&p<=z.h:lesson(p,'r').some(x=>x.i===z.i&&x.from<=z.h&&(x.to==='آخرها'||x.to>=z.l))
+}
+function spotList(session){
+ let active='',past=''
+ for(const [j,z] of (state.spots||[]).entries()){
+ const hist=z.log.filter(h=>!session||h.date<=iso(d)),last=hist.at(-1)
+ if(!last||session&&(last.score>2||!a.r.some(p=>matches(z,p))))continue
+ const title=z.i===-1?(z.l===z.h?'الوجه ':'الأوجه ')+z.l+(z.l===z.h?'':' – '+z.h):names[z.i]+(z.l===1&&z.h===lengths[z.i]?' كاملة':' '+z.l+' – '+z.h)
+ let row=`<div class="spot"><div class="line"><strong>${title}</strong>${btn(strength[last.score]+' ‹','spotEditor('+j+')')}</div><details><summary>سجل التقييم · ${hist.length}</summary>${hist.map(h=>'<small>'+h.date+' · '+strength[h.score]+'</small>').join('')}</details></div>`
+ if(last.score<=2)active+=row;else past+=row
+ }
+ return `<section><h3>مواضع تحتاج إلى تثبيت</h3><small>تظهر مع وردها دون زيادة النصاب</small>${active}${btn('＋ تحديد مواضع الضعف','spotEditor()','full')}${past?'<details><summary>مواضع تحسنت</summary>'+past+'</details>':''}</section>`
+}
+function spotEditor(j=-1){
+ const m=$('modal'),z=state.spots?.[j],p=a.r[0]||1
+ m.innerHTML=`<h3>${z?'إعادة تقييم الموضع':'تحديد موضع الضعف'}</h3>
+ ${z?'':`<select id="kind" onchange="spotFields()"><option>بالآيات</option><option>بالأوجه</option><option>سورة كاملة</option></select>
+ <select id="chapter" onchange="spotFields()">${options(names.map((n,i)=>[i,n]),screen==='r'?lesson(p,'r')[0].i:0)}</select>
+ <div class="actions" id="limits"><label>من<input type="number" inputmode="numeric" id="low"></label><label>إلى<input type="number" inputmode="numeric" id="high"></label></div>`}
+ <label>التقييم<select id="severity">${options(strength.slice(1,z?5:3).map((s,i)=>[i+1,s]),z?.log.at(-1).score||2)}</select></label><small id="warning"></small>
+ <div class="actions">${btn('إلغاء',"$('modal').close()")}${btn('حفظ','commitSpot('+j+')','primary')}</div>`
+ if(!z)spotFields();m.showModal()
+}
+function spotFields(){
+ const k=$('kind').selectedIndex,i=+$('chapter').value
+ $('chapter').hidden=k===1;$('limits').style.display=k===2?'none':'flex'
+ $('low').value=$('high').value=screen==='r'?(k===1?a.r[0]:a.r.flatMap(p=>lesson(p,'r')).find(x=>x.i===i)?.from||1):1
+}
+function commitSpot(j){
+ const s=structuredClone(state);s.spots??=[]
+ let z=s.spots[j]
+ if(!z){
+ const k=$('kind').selectedIndex,i=k===1?-1:+$('chapter').value,max=i<0?604:lengths[i],l=k===2?1:+$('low').value,h=k===2?max:+$('high').value
+ if(!int(l,1,max)||!int(h,l,max))return $('warning').textContent='اختر نطاقًا مرتبًا من 1 إلى '+max
+ z=s.spots.find(x=>x.i===i&&x.l===l&&x.h===h)
+ if(!z){z={i,l,h,log:[]};s.spots.push(z)}
+ if(screen==='r'&&!a.r.some(p=>matches(z,p)))return $('warning').textContent='الموضع خارج وردك. أضفه من تقدمي ← مواضع الضعف.'
+ }
+ z.log.push({date:iso(d),score:+$('severity').value});z.log.sort((x,y)=>x.date.localeCompare(y.date))
+ if(save(s,true)){$('modal').close();draw();toast('تم حفظ الموضع')}
+}
 draw()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('تعذر تجهيز العمل دون اتصال'))

@@ -1,3 +1,4 @@
+const lengths=[7,286,200,176,120,165,206,75,129,109,123,111,43,52,99,128,111,110,98,135,112,78,118,64,77,227,93,88,69,60,34,30,73,54,45,83,182,88,75,85,54,53,89,59,37,35,38,29,18,45,60,49,62,55,78,96,29,22,24,13,14,11,11,18,12,12,30,52,52,44,28,28,20,56,40,31,50,40,46,42,29,19,36,25,22,17,19,26,30,20,15,21,11,8,8,19,5,8,8,11,11,8,3,9,5,4,7,3,6,3,5,4,5,6]
 'use strict'
 const iso=d=>new Date(d*86400000).toISOString().slice(0,10), day=s=>Date.parse(s+'T00:00:00Z')/86400000
 function today(){let n=new Date();return Math.floor((+n-n.getTimezoneOffset()*60000)/86400000)}
@@ -5,6 +6,7 @@ const seq=(a,n)=>Array.from({length:Math.max(0,n)},(_,i)=>a+i)
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), valid=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(day(s))&&iso(day(s))===s
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 function migrate(x,now){
+ if(x.overall!=null&&!obj(x.overall)||x.spots!=null&&(!Array.isArray(x.spots)||x.spots.some(z=>!int(z.i,-1,113)||!int(z.l,1,z.i<0?604:lengths[z.i])||!int(z.h,z.l,z.i<0?604:lengths[z.i])||!Array.isArray(z.log)||!z.log.length||z.log.some(h=>typeof h.date!=="string"||!valid(h.date)||!int(h.score,1,4)))))throw Error()
  if(!obj(x)||!obj(x.logs)||!obj(x.checks)||!int(x.start??1,1,604)||!int(x.quota??1,0,10)||![30,40].includes(x.mode??40)||x.priorDate&&!valid(x.priorDate))throw Error()
  if(x.start===null||x.quota===null||x.mode===null||x.prior!=null&&typeof x.prior!=='boolean')throw Error()
  for(let v of Object.values(x.assessments||{}))if(!obj(v)||!int(v.score,0,4))throw Error()
