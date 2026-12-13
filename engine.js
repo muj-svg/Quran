@@ -1,0 +1,76 @@
+'use strict'
+const iso=d=>new Date(d*86400000).toISOString().slice(0,10), day=s=>Date.parse(s+'T00:00:00Z')/86400000
+function today(){let n=new Date();return Math.floor((+n-n.getTimezoneOffset()*60000)/86400000)}
+const seq=(a,n)=>Array.from({length:Math.max(0,n)},(_,i)=>a+i)
+const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), valid=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(day(s))&&iso(day(s))===s
+const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
+function migrate(x,now){
+ if(!obj(x)||!obj(x.logs)||!obj(x.checks)||!int(x.start??1,1,604)||!int(x.quota??1,0,10)||![30,40].includes(x.mode??40)||x.priorDate&&!valid(x.priorDate))throw Error()
+ if(x.start===null||x.quota===null||x.mode===null||x.prior!=null&&typeof x.prior!=='boolean')throw Error()
+ for(let v of Object.values(x.assessments||{}))if(!obj(v)||!int(v.score,0,4))throw Error()
+ for(let k of ['assessments','practice','notes','ratings','weak','weekly','targets'])if(x[k]!=null&&!obj(x[k]))throw Error()
+ for(let v of Object.values(x.practice||{}))if(!obj(v)||!obj(v.steps)||!int(v.count,0,40))throw Error()
+ let pos=x.start||1,last
+ for(let s of Object.keys(x.logs).sort()){
+  let l=x.logs[s];if(!valid(s)||!obj(l)||!int(l.count,0,10)||![30,40].includes(l.mode))throw Error()
+  if(l.pages&&(!Array.isArray(l.pages)||l.pages.length!==l.count||l.pages.some(p=>!int(p,1,604))))throw Error()
+  if(!l.pages){l.pages=seq(pos,Math.min(605-pos,l.count));l.count=l.pages.length}
+  pos+=l.count;if(l.count)last=l
+ }
+ let pages=Object.values(x.logs).flatMap(l=>l.pages)
+ if(new Set(pages).size!==pages.length||pages.some(p=>p<(x.start||1)))throw Error()
+ for(let [s,t] of Object.entries(x.targets||{}))if(!valid(s)||!obj(t)||!int(t.q,0,10)||![30,40].includes(t.m))throw Error()
+ let checks={}
+ for(let [k,v] of Object.entries(x.checks)){
+  let [s,t,p]=k.split('|')
+  if(valid(s)&&['y','r','l','w'].includes(t)&&p)for(let a of p.replace(/^p/,'').split(','))checks[s+'|'+t+'|p'+a]=!!v
+  else checks[k]=v
+ }
+ return {...{cache:{},start:1,prior:false,quota:last?.count||1,mode:last?.mode||40,priorDate:iso(now),theme:'auto',practice:{},notes:{},ratings:{},weak:{},weekly:{},targets:{}},...x,checks,version:13}
+}
+function entries(s,d){return Object.keys(s.logs).sort().filter(k=>day(k)<=d&&s.logs[k].count).map(k=>({...s.logs[k],d:day(k)}))}
+const ck=(d,t,p)=>iso(d)+'|'+t+'|p'+p
+function review(s,a,d){
+ const prior=s.prior&&day(s.priorDate)<=d?seq(1,s.start-1):[]
+ const base=Math.min(prior.length?day(s.priorDate):Infinity,a.length?a[0].d+32:Infinity)
+ if(d<base)return {base,groups:[],old:[],r:[],miss:[]}
+ const cycle=d-(d-base)%6
+ const collect=c=>[...(c>=day(s.priorDate)?prior:[]),...a.filter(l=>l.d<=c-27).flatMap(l=>l.pages)]
+ const old=collect(cycle),dates=seq(cycle-6,12).map(i=>iso(i)+'|r|p')
+ const miss=cycle===base?[]:collect(cycle-6).filter(p=>!dates.slice(0,6).some(k=>s.checks[k+p]))
+ let rest=[...new Set([...miss,...old])],groups=[]
+ for(let i=0;i<6;i++){
+  let g=rest.slice(0,Math.ceil(rest.length/(6-i)))
+  groups.push(g)
+  rest=cycle+i<d?rest.filter(p=>!s.checks[dates[6+i]+p]):rest.slice(g.length)
+ }
+ return {base,cycle,old,groups,r:groups[d-cycle],miss}
+}
+function plan(s,d){
+ const a=entries(s,d),past=a.filter(l=>l.d<d),rp=review(s,past,d),old=new Set(rp.old)
+ const date=iso(d),log=s.logs[date],done=log?.pages||[],target=s.targets[date]
+ let q=target?.q??log?.count??s.quota,m=target?.m??log?.mode??s.mode
+ const used=new Set(Object.values(s.logs).flatMap(l=>l.pages)),free=seq(s.start,605-s.start).filter(p=>!used.has(p))
+ let planned=q
+ if(s.ending&&s.start===1&&!target&&!log&&past.length&&past.every((l,i)=>l.d===d-past.length+i&&l.mode===m&&l.pages[0]===(i?past[i-1].pages.at(-1)+1:1))){
+  const p=free[0]
+  if(m===40&&q===1&&[599,602].includes(p)&&past.slice(0,598).every(l=>l.count===q))planned=3
+  if(m===40&&q===2&&[595,598,601].includes(p)&&past.slice(0,297).every(l=>l.count===q))planned=p===601?4:3
+  if(m===30&&q===3&&p===601&&past.every(l=>l.count===3))planned=4
+ }
+ const fresh=[...done,...free.slice(0,Math.max(0,planned-done.length))]
+ const first=a[0]?.d,covered=a.flatMap(l=>l.pages),left=605-s.start-covered.length
+ const week=d-(new Date(d*86400000).getUTCDay()+1)%7
+ return {...rp,d,q,planned,m,fresh,done,a,covered,left,week,first,avg:a.length?covered.length/(d-first+1):0,
+ y:past.filter(l=>l.d===d-1).flatMap(l=>l.pages),l:past.filter(l=>l.d<=d-2).flatMap(l=>l.pages).filter(p=>!old.has(p)),
+ w:a.filter(l=>l.d>=week).flatMap(l=>l.pages),total:covered.length+(s.prior&&day(s.priorDate)<=d?s.start-1:0)}
+}
+function forecast(s,d,q){
+ let sim={...s,logs:{...s.logs},checks:{...s.checks},quota:q},out=[]
+ for(let i=d;i<=d+7;i++){
+  let a=plan(sim,i)
+  if(i>d){out.push(a);sim.logs[iso(i)]={pages:a.fresh,mode:a.m,count:a.fresh.length}}
+  for(let p of a.r)sim.checks[ck(i,'r',p)]=true
+ }
+ return out
+}

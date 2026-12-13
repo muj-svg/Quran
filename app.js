@@ -1,0 +1,229 @@
+function home(){return `
+<header><h1>ورد اليوم</h1><time></time></header>
+<main><button class="progress"><svg class="gauge" width="86" height="86" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle id="arc" cx="50" cy="50" r="44" pathLength="100"/><text x="50" y="58" text-anchor="middle"></text></svg><div>تقدم الحفظ<span dir="ltr"></span></div></button>
+<h2>مهام اليوم</h2><div id="list"></div><button class="start">ابدأ الورد</button><button class="words">${svgIcon('ghareeb')}غريب القرآن</button></main>`}
+const $=id=>document.getElementById(id),key='ward-v1',backup=key+'-rollback',root=$('app')
+let state,raw,locked=false,d=today(),a,screen='home',arg=0,stack=[],focusMode=false,timer,trial,tab='week'
+const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const toast=t=>{clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=t;timer=setTimeout(()=>$('toast').hidden=true,3200)}
+try{raw=localStorage.getItem(key);state=migrate(raw?JSON.parse(raw):{logs:{},checks:{}},d);if(raw&&!JSON.parse(raw).version)localStorage.setItem(key+'-original',raw)}
+catch{locked=true;state=migrate({logs:{},checks:{}},d)}
+function save(next=state,snapshot=false){
+ try{
+  if(locked&&next===state)throw Error()
+  if(localStorage.getItem(key)!==raw){toast('تغيّرت البيانات في نافذة أخرى. أعد تحميل الصفحة');return false}
+  if(snapshot)localStorage.setItem(backup,raw||JSON.stringify(state))
+  const data=JSON.stringify(next);localStorage.setItem(key,data);state=next;raw=data;locked=false;return true
+ }catch{if(raw&&!locked)state=migrate(JSON.parse(raw),today());toast('تعذر الحفظ. صدّر نسخة من الإعدادات');return false}
+}
+function ask(t,yes){
+ const m=$('modal');m.innerHTML='<h3>تأكيد الإجراء</h3><p>'+esc(t)+'</p><div class="actions"><button class="btn" id="no">إلغاء</button><button class="btn primary" id="yes">تأكيد</button></div>'
+ $('no').onclick=()=>m.close();$('yes').onclick=()=>{m.close();yes()};m.showModal()
+}
+const labels={home:'الرئيسية',wird:'الورد اليومي',plan:'الخطة',statsScreen:'تقدمي',settingsScreen:'الإعدادات',ghareeb:'غريب القرآن',fresh:'الدرس الجديد',y:'تكرار الأمس',l:'الربط',r:'المراجعة',w:'العرض الأسبوعي',practice:'تكرار الحفظ',page:'سجل الوجه',weak:'مواضع الضعف',map:'خريطة المصحف',history:'سجل الإنجاز'}
+const navs=['home','wird','plan','statsScreen','settingsScreen']
+const btn=(t,fn,c='')=>'<button class="btn '+c+'" onclick="'+fn+'">'+t+'</button>'
+const link=(t,k,p=0,c='')=>btn(t,"go('"+k+"',"+p+")",c)
+const options=(items,val)=>items.map(([v,t])=>'<option value="'+v+'" '+(v==val?'selected':'')+'>'+t+'</option>').join('')
+const span=p=>bounds[p-1].map(x=>x.join(' ')).join(' — ')
+function ranges(ps){
+ let out=[]
+ for(let p of ps){let t=out.at(-1);if(t&&t[1]===p-1)t[1]=p;else out.push([p,p])}
+ return out.map(([s,e])=>s===e?s:'\u2066'+s+'–'+e+'\u2069').join('، ')||'لا يوجد'
+}
+function go(k,p=0){
+ if(navs.includes(k)){stack=[];if(k==='home')d=today();trial=undefined}
+ else stack.push([screen,arg,scrollY])
+ screen=k;arg=p;focusMode=false;draw();scrollTo(0,0)
+}
+function back(){if(focusMode){toggleFocus();return}let [k,p,y]=stack.pop()||['home',0,0];screen=k;arg=p;draw();scrollTo(0,y)}
+function setDay(n){if(!Number.isInteger(n)||n>today())return;d=n;draw()}
+function dateBar(){return `<section class="flex">${btn('‹','setDay(d-1)')}<input aria-label="تاريخ الورد" type="date" max="${iso(today())}" value="${iso(d)}" onchange="setDay(day(this.value))">${btn('›','setDay(d+1)')}</section>`}
+function draw(){
+ a=plan(state,d);document.documentElement.dataset.theme=state.theme;document.body.classList.toggle('focus',focusMode)
+ const active=['practice','fresh','l','r','w','y'].includes(screen)?'wird':navs.includes(screen)?screen:stack[0]?.[0]
+ let title=screen==='practice'&&practiceKind()==='y'?'تكرار الأمس':screen==='practice'?(a.m===30?'تكرار الإتقان':'تكرار الحفظ'):labels[screen]
+ let content=screen==='home'?home():`<header class="small"><button aria-label="رجوع" onclick="back()">›</button><h1>${title}</h1></header><main class="inner">${({wird:daily,plan:plans,statsScreen:stats,settingsScreen:settings,practice,ghareeb:words,page:detail,weak:weakList,map:mapView,history:historyView}[screen]||tasks)()}</main>`
+ root.innerHTML=content+'<nav>'+navs.map(k=>`<button class="${active===k?'active':''}" onclick="go('${k}')">${svgIcon(k)}${k==='wird'?'الورد':labels[k]}</button>`).join('')+'</nav>'
+ if(locked)root.insertAdjacentHTML('afterbegin','<section>تعذرت قراءة بياناتك. لم نستبدلها. افتح الإعدادات لتصديرها واستعادتها.</section>')
+ if(screen==='home')drawHome()
+}
+function drawHome(){
+ const find=s=>root.querySelector(s),total=a.total
+ find('time').textContent=['islamic-umalqura','gregory'].map((c,i)=>new Intl.DateTimeFormat('ar-SA-u-ca-'+c+'-nu-latn',{weekday:i?undefined:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())).join(' | ')
+ find('.progress').onclick=()=>go('statsScreen');find('.words').onclick=()=>go('ghareeb',1);find('.start').onclick=()=>go('wird')
+ find('text').textContent=Math.round(total/604*100)+'%'
+ find('#arc').setAttribute('stroke-dasharray',total/604*100+' 100');find('#arc').style.opacity=total?1:0
+ find('.progress span').textContent=total+' / 604'
+ const master=a.m===30,counts=[a.fresh,a.y,a.l,a.r].map(x=>x.length)
+ ;[['fresh',master?'الإتقان':'الحفظ الجديد'],['y','تكرار الأمس'],['l','الربط'],['r','المراجعة']].forEach(([key,label],i)=>{
+ const b=document.createElement('button');b.className='row'
+ const pic=[ '<path d="M5 2h9l5 5v15H5zM14 2v6h5M8 13h8M8 17h8"/>','<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7M12 7v5l3 2"/>',taskIcons.l,icons.wird][i]
+ b.innerHTML='<svg viewBox="0 0 24 24">'+pic+'</svg>'+label+'<b>'+counts[i]+'</b><svg viewBox="0 0 16 16"><path d="M11 2L5 8l6 6"/></svg>'
+ b.onclick=()=>{go(key)};find('#list').append(b)
+ })
+}
+function quota(){
+ return `<section><h3>نصاب ${d===today()?'اليوم':iso(d)}</h3><div class="actions"><select id="mode" aria-label="المسار">${options([[40,'حفظ · 40'],[30,'إتقان · 30']],a.m)}</select><select id="quota" aria-label="النصاب">${options(seq(0,11).map(n=>[n,n||'توقف']),a.q)}</select>${btn('تطبيق','applyQuota()','primary')}</div><small>الصفر يوقف الجديد فقط. ${d===today()?'يستمر الاختيار حتى تغييره.':'التعديل لهذا التاريخ فقط.'}</small></section>`
+}
+function applyQuota(){
+ let q=+$('quota').value,m=+$('mode').value
+ if(a.done.length&&m!==a.m)return toast('ألغِ إنجاز الدرس أولًا لتغيير المسار')
+ state.targets[iso(d)]={q,m};if(d===today())Object.assign(state,{quota:q,mode:m})
+ if(save(state,true))toast('حُفظ النصاب');draw()
+}
+const checked=(k,p)=>k==='fresh'?a.done.includes(p):!!state.checks[ck(k==='w'?a.week:d,k,p)]
+function daily(){return dateBar()+quota()+'<section>'+['fresh','y','l','r','w'].map(k=>`<button class="line" onclick="go('${k}')"><div><strong>${labels[k]}</strong><small>${ranges(a[k])}</small></div><b dir="ltr">${a[k].filter(p=>checked(k,p)).length} / ${a[k].length} ‹</b></button>`).join('')+'</section>'+link('مواضع الضعف','weak',0,'full')}
+function mark(k,ps,v){
+ if(k==='fresh'){
+ let pages=v?[...new Set([...a.done,...ps])].sort((x,y)=>x-y):a.done.filter(p=>!ps.includes(p))
+ const next=structuredClone(state);next.targets[iso(d)]={q:a.planned,m:a.m}
+ next.logs[iso(d)]={count:pages.length,mode:a.m,pages}
+ if(!save(next,true))return
+ }else{
+ for(let p of ps)state.checks[ck(k==='w'?a.week:d,k,p)]=v
+ save()
+ }
+ draw()
+}
+function markAll(){
+ const k=screen
+ ask(k==='fresh'?'تأكيد إتمام جميع خطوات الدرس والتكرار خارج العداد؟':'هل أتممت جميع الأوجه؟',()=>mark(k,a[k],true))
+}
+function change(p,v){
+ if(screen==='fresh'){draw();ask(v?'هل أنجزت خطوات الوجه وتكراره خارج العداد؟':'إلغاء إنجاز الوجه مع إبقاء سجل التكرار؟',()=>mark(screen,[p],v))}
+ else mark(screen,[p],v)
+}
+function tasks(){
+ const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
+ return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
+ <p>${ranges(ps)}</p><small>${ps.length?span(ps[0]).split(' — ')[0]+' إلى '+span(ps.at(-1)).split(' — ')[1]:k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
+ ${ps.length?'<div class="actions"><strong>المنجز '+n+' من '+ps.length+'</strong>'+(n<ps.length?btn('إتمام الجميع','markAll()'):'✓')+'</div>':''}</section>`+
+ ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${span(p)}</small><div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
+}
+function begin(p){go('practice',p)}
+const practiceKind=()=>stack.at(-1)?.[0]==='y'?'y':'fresh'
+function record(){
+ const mode=practiceKind()==='y'?5:a.m
+ return state.practice[iso(d)+'|'+mode+'|'+arg]??={steps:{},count:0}
+}
+function steps(){return practiceKind()==='y'?[]:[['listen',a.m===40?'السماع 3 مرات مع النظر في المصحف':'السماع مرة على الأقل'],['tafsir','قراءة التفسير الميسر أو المختصر'],['learn',a.m===40?'الحفظ الأولي':'إتقان الوجه'],['audio','التسجيل غيبًا 3 مرات متتالية'],['verify','مراجعة التسجيلات الثلاثة مع المصحف وإعادتها كلها عند الخطأ أو التردد']]}
+function practice(){
+ const r=record(),goal=practiceKind()==='y'?5:a.m,p=arg,next=bounds[p],join=next&&next[0][0]===bounds[p-1][1][0]
+ return `<div class="box center faceTitle"><h2>سورة ${bounds[p-1][0][0]}</h2><strong>الوجه ${p}</strong><small>${span(p)}</small></div>
+ <div class="center">${btn(focusMode?'إنهاء التركيز':'وضع التركيز','toggleFocus()')}</div>
+ <button class="dial" aria-label="زيادة التكرار" onclick="countBy(1)" style="--turn:${100*r.count/goal}%"><div><b>${r.count}</b>من ${goal}<small>${r.count===goal?'اكتمل التكرار':'اضغط للتكرار'}</small></div></button>
+ <div class="center">${btn('↶ تراجع','countBy(-1)')}</div>
+ <div class="extra"><section class="connect"><details><summary>وصل الوجه</summary>${join?'صل آخر الوجه بالسطر الأول أو أكثر بحسب المعنى من الوجه '+(p+1)+' بدءًا من '+next[0].join(' '):'انتهت السورة. لا يلزم الوصل.'}</details>${link('غريب القرآن','ghareeb',p,'full')}</section>
+ ${steps().length?'<section class="prep"><details><summary>قبل التكرار · '+steps().filter(([id])=>r.steps[id]).length+' من 5</summary>'+([0,1,2].some(i=>r.steps[i])?'<small>النسخة السابقة · '+['قراءة الغريب','السماع','التسميع'].filter((_,i)=>r.steps[i]).join('، ')+'</small>':'')+steps().map(([id,t])=>`<label class="line"><input type="checkbox" ${r.steps[id]?'checked':''} onchange="record().steps['${id}']=this.checked;save();updateSteps()">${t}</label>`).join('')+'</details></section>':''}</div>
+ ${btn('حفظ ومتابعة','finish()','full primary')}<small class="center">يُحفظ تقدم العداد تلقائيًا</small>`
+}
+function updateSteps(){document.querySelector('.prep summary').textContent='قبل التكرار · '+steps().filter(([id])=>record().steps[id]).length+' من 5'}
+function toggleFocus(){focusMode=!focusMode;draw();scrollTo(0,0)}
+function countBy(delta){
+ const r=record(),goal=practiceKind()==='y'?5:a.m
+ r.count=Math.min(goal,Math.max(0,r.count+delta));if(!save()){draw();return}
+ const dial=document.querySelector('.dial');dial.querySelector('b').textContent=r.count;dial.style.setProperty('--turn',100*r.count/goal+'%');dial.querySelector('small').textContent=r.count===goal?'اكتمل التكرار':'اضغط للتكرار'
+ if(r.count===goal&&delta>0)navigator.vibrate?.(40)
+}
+function finish(){
+ const k=practiceKind(),r=record()
+ if(r.count<(k==='y'?5:a.m)||steps().some(([id])=>!r.steps[id])){
+ focusMode=false;draw();const prep=document.querySelector('.prep details');if(prep&&steps().some(([id])=>!r.steps[id])){prep.open=true;prep.scrollIntoView({block:'center'})}toast('حُفظ التقدم. أكمل التكرار والخطوات لاعتماد الوجه');return}
+ focusMode=false;mark(k,[arg],true);back()
+}
+function words(){
+ const p=arg
+ return `<section class="center"><div class="flex">${btn('السابق','movePage(arg-1)')}<input type="number" aria-label="رقم الوجه" min="1" max="604" value="${p}" onchange="movePage(+this.value)">${btn('التالي','movePage(arg+1)')}</div><h2>الوجه ${p}</h2>${span(p)}</section>
+ <section><h3>السراج في بيان غريب القرآن</h3><small>د. محمد الخضيري</small></section>`+siraj[p-1].map(([s,n,t])=>`<section><strong>${s} · الآية ${n}</strong><div class="reading">${esc(t)}</div></section>`).join('')+link('سجل الوجه','page',p,'full')
+}
+function movePage(n){if(int(n,1,604))arg=n;draw();scrollTo(0,0)}
+const fmt=n=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(n*86400000))
+function plans(){
+ const tabs='<div class="tabs">'+[['week','7 أيام'],['cycle','الجولة'],['sim','محاكاة']].map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()">${t}</button>`).join('')+'</div>'
+ if(tab==='cycle')return tabs+(a.groups.length?`<section><h3>جولة المراجعة · ${a.old.length} وجهًا</h3><small>يُوزّع غير المنجز على الأيام المتبقية. تُقدّم فوائت الجولة السابقة دون تكرارها.</small></section>`+a.groups.map((g,i)=>`<section><div class="flex"><strong>${fmt(a.cycle+i)}</strong>${a.cycle+i===d?'اليوم':a.cycle+i<d?'أُنجز '+g.filter(p=>state.checks[ck(a.cycle+i,'r',p)]).length+' من '+g.length:g.length}</div>${ranges(g)}</section>`).join(''):'<section>تبدأ الجولة الأولى '+(isFinite(a.base)?iso(a.base):'في اليوم 33 من بداية الإنجاز')+'</section>')+link('العرض الأسبوعي','w',0,'full')
+ const q=tab==='sim'?trial??state.quota:state.quota
+ let future=forecast(state,d,q)
+ return tabs+(tab==='sim'?`<section><h3>تجربة نصاب من الغد</h3><label class="line">الأوجه اليومية<select onchange="trial=+this.value;draw()">${options(seq(0,11).map(v=>[v,v]),q)}</select></label>نهاية المسار المتوقعة · ${!a.left?'مكتمل':q?iso(d+Math.ceil(a.left/q)):'متوقف'}<small>محاكاة فقط، لا تغيّر إعداداتك.</small></section>`:'')+
+ '<section><strong>الأيام السبعة القادمة</strong><small>من واقع المنجز حتى '+iso(d)+'، بافتراض إتمام المراجعة اليوم والالتزام من الغد.</small></section>'+
+ future.map(f=>`<section><div class="flex"><strong>${fmt(f.d)}</strong><small>المجموع ${f.fresh.length+f.y.length+f.l.length+f.r.length}</small></div><details><summary>الجديد ${f.fresh.length} · الأمس ${f.y.length} · الربط ${f.l.length} · المراجعة ${f.r.length}</summary>${['fresh','y','l','r'].map(k=>'<p>'+labels[k]+' · '+ranges(f[k])+'</p>').join('')}</details></section>`).join('')
+}
+function stats(){
+ const values=seq(d-6,7).map(i=>state.logs[iso(i)]?.count||0)
+ return `<section><h2>تقدم الحفظ · <bdi dir="ltr">${(a.total/604*100).toFixed(1)}%</bdi></h2><progress max="604" value="${a.total}" style="width:100%;accent-color:#158461"></progress><p>${a.total} من 604 وجهًا</p></section>
+ <div class="grid">${[['المنجز',a.covered.length],['السابق المدرج',a.total-a.covered.length],['المتبقي من البداية',a.left],['المتوسط اليومي',a.avg.toFixed(2)],['متوسط أيام الإنجاز',(a.covered.length/(a.a.length||1)).toFixed(2)],['الختم وفق المتوسط',!a.left?'مكتمل':!state.quota?'متوقف':a.avg?iso(d+Math.ceil(a.left/a.avg)):'غير محدد'],['الربط',a.l.length],['في المراجعة',a.old.length]].map(([t,v])=>'<div class="box"><small>'+t+'</small><strong dir="auto">'+v+'</strong></div>').join('')}</div>
+ <section><h3>الأوجه المنجزة في آخر 7 أيام</h3><div class="chart">${values.map((v,i)=>`<div>${v}<i style="height:${Math.max(3,95*v/Math.max(1,...values))}px"></i>${fmt(d-6+i).split('،')[0]}</div>`).join('')}</div></section>
+ ${link('خريطة المصحف','map',0,'full primary')}${link('مواضع الضعف','weak',0,'full')}${link('سجل الإنجاز','history',0,'full')}`
+}
+function historyView(){return Object.keys(state.logs).sort().reverse().map(k=>`<section><strong>${k} · ${state.logs[k].mode===40?'حفظ':'إتقان'}</strong><p>${ranges(state.logs[k].pages)}</p>${btn('استعراض الورد',"d=day('"+k+"');go('wird')")}</section>`).join('')||'<section>لا يوجد إنجاز مسجل بعد</section>'}
+const stages=['لم يبدأ','درس اليوم','الأمس','الربط','المراجعة','محفوظ سابق','فائت'],strength=['لم يُقيّم','ضعيف','يحتاج تثبيتًا','جيد','متقن']
+function stage(p){
+ if((a.miss.includes(p)||a.groups.slice(0,d-a.cycle).some(g=>g.includes(p)))&&!seq(a.cycle,d-a.cycle+1).some(n=>state.checks[ck(n,'r',p)]))return 6
+ if(a.fresh.includes(p))return 1
+ if(a.y.includes(p))return 2
+ if(a.l.includes(p))return 3
+ if(a.old.includes(p))return p<state.start?5:4
+ return 0
+}
+function mapView(){
+ return '<section>'+stages.map((t,i)=>'<span class="chip c'+i+'">'+t+'</span>').join('')+'<small>اختر الوجه لعرض سجله وغريب القرآن.</small></section><div class="map">'+seq(1,604).map(p=>`<button aria-label="الوجه ${p} ${stages[stage(p)]}" class="c${stage(p)}" onclick="go('page',${p})">${p}</button>`).join('')+'</div>'
+}
+function weakList(){
+ return '<section><h3>مراجعة إضافية</h3><small>لا تغيّر ورد تكرار</small>'+seq(1,604).filter(p=>state.weak[p]||[1,2].includes(state.ratings[p])).map(p=>`<button class="line" onclick="go('page',${p})">الوجه ${p} · ${esc(state.weak[p]||strength[state.ratings[p]])} ‹</button>`).join('')+'</section>'+link('اختر من الخريطة','map',0,'full')
+}
+function detail(){
+ let p=arg,index=stage(p),log=a.a.find(l=>l.pages.includes(p)),events=Object.keys(state.checks).filter(k=>k.endsWith('|p'+p)&&state.checks[k]&&day(k.slice(0,10))<=d).sort().reverse()
+ const base=Math.min(state.prior&&state.start>1?day(state.priorDate):Infinity,a.first+32||Infinity)
+ const enter=log?base+6*Math.max(0,Math.ceil((log.d+27-base)/6)):index>=5?day(state.priorDate):Infinity
+ return `<section><span class="chip c${index}">${stages[index]}</span><h2>الوجه ${p}</h2>${span(p)}${link('غريب القرآن','ghareeb',p,'full')}</section>
+ <section><h3>تقييم التسميع</h3><label class="line">قوة الحفظ<select id="rating">${options(strength.map((t,i)=>[i,t]),state.ratings[p]||0)}</select></label>
+ <label class="line">موضع الضعف<select id="weak">${options(['','نسيان','تردد','تشابه آيات','ضعف الوصل','خطأ في الضبط'].map(t=>[t,t||'لا يوجد']),state.weak[p])}</select></label>
+ <label>ملاحظات الشيخ<textarea id="note" rows="3" maxlength="4000">${esc(state.notes[p])}</textarea></label>${btn('حفظ التقييم','rate()','primary full')}</section>
+ <section><details><summary>تاريخ التقييمات</summary>${Object.entries(state.assessments||{}).filter(([k])=>k.endsWith('|'+p)).sort().reverse().map(([k,v])=>'<p>'+esc(k.split('|')[0])+' · '+esc(strength[v.score])+' · '+esc(v.issue)+'</p><small>'+esc(v.note)+'</small>').join('')||'لا توجد تقييمات مسجلة'}</details></section>
+ <section><h3>التسلسل الزمني</h3>${log?'الإنجاز · '+iso(log.d)+'<br>بداية الربط · '+iso(log.d+2)+'<br>':''}${isFinite(enter)?'بداية المراجعة · '+iso(enter):''}<p>مرات المراجعة المسجلة · ${events.filter(k=>k.includes('|r|')).length}</p>${events.map(k=>'<div class="line">'+k.slice(0,10)+' · '+(labels[k.split('|')[1]]||'')+'</div>').join('')}</section>`
+}
+function rate(){
+ const next=structuredClone(state)
+ next.notes[arg]=$('note').value;next.weak[arg]=$('weak').value;next.ratings[arg]=+$('rating').value
+ next.assessments??={};next.assessments[iso(d)+'|'+arg]={note:next.notes[arg],score:next.ratings[arg],issue:next.weak[arg]}
+ if(save(next,true)){draw();toast('حُفظ التقييم')}
+}
+function settings(){
+ return `<section><h3>إعداد المسار</h3><label class="line">وجه البداية<input type="number" id="start" value="${state.start}" min="1" max="604"></label>
+ <label class="line"><input id="prior" type="checkbox" ${state.prior?'checked':''}>أدرج ما قبل البداية في المراجعة</label>
+ <label class="line"><input id="ending" type="checkbox" ${state.ending?'checked':''}>تجميع الأوجه الأخيرة وفق الجدول الأصلي</label><small>للمسار المنتظم من الوجه 1 فقط، دون تجاوز 604.</small>
+ <label class="line">المظهر<select id="theme" onchange="state.theme=this.value;save();draw()">${options([['auto','تلقائي'],['light','فاتح'],['dark','داكن']],state.theme)}</select></label>
+ ${btn('حفظ الإعدادات','configure()','primary full')}</section>${quota()}
+ <section><h3>بياناتي</h3><small>تبقى محليًا على هذا الجهاز. احتفظ بنسخة خارجية قبل حذف التطبيق أو بيانات المتصفح.</small>${btn('تصدير نسخة احتياطية','download()','full')}
+ <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
+ ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
+ <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام بدءًا من اليوم 33 عند الانتظام. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
+ <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 13 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+}
+function configure(){
+ let start=+$('start').value,prior=$('prior').checked,ending=$('ending').checked
+ if(!int(start,1,604))return toast('اختر وجهًا من 1 إلى 604')
+ if(start!==state.start&&entries(state,Infinity).length)return toast('وجه البداية ثابت بعد تسجيل الإنجاز')
+ const next={...state,start,prior,ending}
+ if(prior&&(!state.prior||state.start!==start))next.priorDate=iso(today())
+ if(save(next,true)){draw();toast('حُفظت الإعدادات')}
+}
+function download(){
+ const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
+ anchor.href=URL.createObjectURL(blob);anchor.download='ward-backup-'+iso(today())+'.json';anchor.click();setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
+}
+function restore(text){
+ try{
+ const next=migrate(JSON.parse(text),today())
+ ask('استبدال السجل ببيانات '+Object.keys(next.logs).length+' يومًا؟ ستُحفظ نسخة محلية للرجوع.',()=>{if(save(next,true)){d=today();go('home');toast('تمت الاستعادة')}})
+ }catch{toast('النسخة غير صالحة. لم تتغير بياناتك')}
+}
+async function importData(file){if(file)try{restore(await file.text())}catch{toast('تعذرت قراءة الملف')}}
+function rollback(){let b=localStorage.getItem(backup)||localStorage.getItem(key+'-original');if(b)restore(b);else toast('لا توجد نسخة سابقة')}
+let last=today()
+function midnight(){let now=today();if(now!==last&&d===last){d=now;go('home');toast('بدأ يوم جديد')}last=now}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&focusMode)toggleFocus()})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)midnight()})
+setInterval(midnight,30000)
+draw()
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('تعذر تجهيز العمل دون اتصال'))

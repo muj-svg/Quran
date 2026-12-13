@@ -1,1 +1,9 @@
-const C='quran-v12';self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./','./index.html','./manifest.json','./icon.png','./icon512.png','./architecture.svg','./book.svg'])).then(()=>self.skipWaiting())));self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('quran-')&&k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){let copy=r.clone();caches.open(C).then(c=>c.put(e.request,copy));}return r;}).catch(()=>caches.open(C).then(c=>c.match(e.request).then(r=>r||(e.request.mode==='navigate'?c.match('./index.html'):Response.error())))));});
+const prefix='ward13-'+self.registration.scope,cacheName=prefix+'-3'
+const assets=['./','./index.html','./app.css','./app.js','./engine.js','./data.js','./NotoSansArabic-Regular.ttf','./NotoSansArabic-Bold.ttf','./icon.png','./icon512.png','./manifest.json']
+self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(assets.map(a=>new Request(a,{cache:'reload'})))).then(()=>self.skipWaiting())))
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cacheName).map(k=>caches.delete(k)))).then(()=>clients.claim())))
+self.addEventListener('fetch',e=>{
+ const u=new URL(e.request.url)
+ if(e.request.method==='GET'&&assets.some(a=>new URL(a,self.registration.scope).pathname===u.pathname)&&u.origin===location.origin)
+ e.respondWith(caches.open(cacheName).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))
+})
