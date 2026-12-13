@@ -20,7 +20,7 @@ function ask(t,yes){
  const m=$('modal');m.innerHTML='<h3>تأكيد الإجراء</h3><p>'+esc(t)+'</p><div class="actions"><button class="btn" id="no">إلغاء</button><button class="btn primary" id="yes">تأكيد</button></div>'
  $('no').onclick=()=>m.close();$('yes').onclick=()=>{m.close();yes()};m.showModal()
 }
-const labels={home:'الرئيسية',wird:'الورد اليومي',plan:'الخطة',statsScreen:'تقدمي',settingsScreen:'الإعدادات',ghareeb:'غريب القرآن',fresh:'الدرس الجديد',y:'تكرار الأمس',l:'الربط',r:'المراجعة',w:'العرض الأسبوعي',practice:'تكرار الحفظ',page:'سجل الوجه',weak:'مواضع الضعف',map:'خريطة المصحف',history:'سجل الإنجاز'}
+const labels={prior:'إضافة محفوظ سابق',home:'الرئيسية',wird:'الورد اليومي',plan:'الخطة',statsScreen:'تقدمي',settingsScreen:'الإعدادات',ghareeb:'غريب القرآن',fresh:'الدرس الجديد',y:'تكرار الأمس',l:'الربط',r:'المراجعة',w:'العرض الأسبوعي',practice:'تكرار الحفظ',page:'سجل الوجه',weak:'مواضع الضعف',map:'خريطة المصحف',history:'سجل الإنجاز'}
 const navs=['home','wird','plan','statsScreen','settingsScreen']
 const btn=(t,fn,c='')=>'<button class="btn '+c+'" onclick="'+fn+'">'+t+'</button>'
 const link=(t,k,p=0,c='')=>btn(t,"go('"+k+"',"+p+")",c)
@@ -32,7 +32,7 @@ function ranges(ps){
  return out.map(([s,e])=>s===e?s:'\u2066'+s+'–'+e+'\u2069').join('، ')||'لا يوجد'
 }
 function go(k,p=0){
- if(navs.includes(k)){stack=[];if(k==='home')d=today();trial=undefined}
+ if(k==='prior')d=today();if(navs.includes(k)){stack=[];if(k==='home')d=today();trial=undefined}
  else stack.push([screen,arg,scrollY])
  screen=k;arg=p;focusMode=false;draw();scrollTo(0,0)
 }
@@ -43,7 +43,7 @@ function draw(){
  a=plan(state,d);document.documentElement.dataset.theme=state.theme;document.body.classList.toggle('focus',focusMode)
  const active=['practice','fresh','l','r','w','y'].includes(screen)?'wird':navs.includes(screen)?screen:stack[0]?.[0]
  let title=screen==='practice'&&practiceKind()==='y'?'تكرار الأمس':screen==='practice'?(a.m===30?'تكرار الإتقان':'تكرار الحفظ'):labels[screen]
- let content=screen==='home'?home():`<header class="small"><button aria-label="رجوع" onclick="back()">›</button><h1>${title}</h1></header><main class="inner">${({wird:daily,plan:plans,statsScreen:stats,settingsScreen:settings,practice,ghareeb:words,page:detail,weak:weakList,map:mapView,history:historyView}[screen]||tasks)()}</main>`
+ let content=screen==='home'?home():`<header class="small"><button aria-label="رجوع" onclick="back()">›</button><h1>${title}</h1></header><main class="inner">${({prior:priorScreen,wird:daily,plan:plans,statsScreen:stats,settingsScreen:settings,practice,ghareeb:words,page:detail,weak:weakList,map:mapView,history:historyView}[screen]||tasks)()}</main>`
  root.innerHTML=content+'<nav>'+navs.map(k=>`<button class="${active===k?'active':''}" onclick="go('${k}')">${svgIcon(k)}${k==='wird'?'الورد':labels[k]}</button>`).join('')+'</nav>'
  if(locked)root.insertAdjacentHTML('afterbegin','<section>تعذرت قراءة بياناتك. لم نستبدلها. افتح الإعدادات لتصديرها واستعادتها.</section>')
  if(screen==='home')drawHome()
@@ -52,7 +52,7 @@ function drawHome(){
  const find=s=>root.querySelector(s),total=a.total
  find('time').textContent=['islamic-umalqura','gregory'].map((c,i)=>new Intl.DateTimeFormat('ar-SA-u-ca-'+c+'-nu-latn',{weekday:i?undefined:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date())).join(' | ')
  find('.progress').onclick=()=>go('statsScreen');find('.words').onclick=()=>go('ghareeb',1);find('.start').onclick=()=>go('wird')
- find('text').textContent=Math.round(total/604*100)+'%'
+ find('text').textContent=(total===604?100:Math.min(99,Math.round(total/604*100)))+'%'
  find('#arc').setAttribute('stroke-dasharray',total/604*100+' 100');find('#arc').style.opacity=total?1:0
  find('.progress span').textContent=total+' / 604'
  const master=a.m===30,counts=[a.fresh,a.y,a.l,a.r].map(x=>x.length)
@@ -76,6 +76,7 @@ const checked=(k,p)=>k==='fresh'?a.done.includes(p):!!state.checks[ck(k==='w'?a.
 function daily(){return dateBar()+quota()+'<section>'+['fresh','y','l','r','w'].map(k=>`<button class="line" onclick="go('${k}')"><div><strong>${labels[k]}</strong><small>${ranges(a[k])}</small></div><b dir="ltr">${a[k].filter(p=>checked(k,p)).length} / ${a[k].length} ‹</b></button>`).join('')+'</section>'+link('مواضع الضعف','weak',0,'full')}
 function mark(k,ps,v){
  if(k==='fresh'){
+ if(v&&ps.some(p=>previous(state,today()).full.has(p)))return toast('هذا الوجه محفوظ سابقًا')
  let pages=v?[...new Set([...a.done,...ps])].sort((x,y)=>x-y):a.done.filter(p=>!ps.includes(p))
  const next=structuredClone(state);next.targets[iso(d)]={q:a.planned,m:a.m}
  next.logs[iso(d)]={count:pages.length,mode:a.m,pages}
@@ -97,9 +98,9 @@ function change(p,v){
 function tasks(){
  const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
  return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
- <p>${ranges(ps)}</p><small>${ps.length?span(ps[0]).split(' — ')[0]+' إلى '+span(ps.at(-1)).split(' — ')[1]:k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
+ <p>${ranges(ps)}</p><small>${ps.length?'التفاصيل المطلوبة تحت كل وجه':k==='fresh'&&!a.q?'الحفظ الجديد متوقف':'لا توجد أوجه مطلوبة'}</small>
  ${ps.length?'<div class="actions"><strong>المنجز '+n+' من '+ps.length+'</strong>'+(n<ps.length?btn('إتمام الجميع','markAll()'):'✓')+'</div>':''}</section>`+
- ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${span(p)}</small><div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
+ ps.map(p=>`<section><label class="line"><input type="checkbox" ${checked(k,p)?'checked':''} onchange="change(${p},this.checked)"><strong>الوجه ${p}</strong></label><small>${portionLabel(p,k)}</small><div class="actions">${['fresh','y'].includes(k)?btn('العدّاد','begin('+p+')','primary'):''}${link('غريب القرآن','ghareeb',p)}${link(k==='w'?'ملاحظات الشيخ':'سجل الوجه','page',p)}</div></section>`).join('')
 }
 function begin(p){go('practice',p)}
 const practiceKind=()=>stack.at(-1)?.[0]==='y'?'y':'fresh'
@@ -109,8 +110,8 @@ function record(){
 }
 function steps(){return practiceKind()==='y'?[]:[['listen',a.m===40?'السماع 3 مرات مع النظر في المصحف':'السماع مرة على الأقل'],['tafsir','قراءة التفسير الميسر أو المختصر'],['learn',a.m===40?'الحفظ الأولي':'إتقان الوجه'],['audio','التسجيل غيبًا 3 مرات متتالية'],['verify','مراجعة التسجيلات الثلاثة مع المصحف وإعادتها كلها عند الخطأ أو التردد']]}
 function practice(){
- const r=record(),goal=practiceKind()==='y'?5:a.m,p=arg,next=bounds[p],join=next&&next[0][0]===bounds[p-1][1][0]
- return `<div class="box center faceTitle"><h2>سورة ${bounds[p-1][0][0]}</h2><strong>الوجه ${p}</strong><small>${span(p)}</small></div>
+ const r=record(),goal=practiceKind()==='y'?5:a.m,p=arg,next=bounds[p],parts=lesson(p,practiceKind()),join=next&&next[0][0]===parts.at(-1)?.name
+ return `<div class="box center faceTitle"><h2>سورة ${parts[0]?.name||bounds[p-1][0][0]}</h2><strong>الوجه ${p}</strong><small>${portionLabel(p,practiceKind())}</small></div>
  <div class="center">${btn(focusMode?'إنهاء التركيز':'وضع التركيز','toggleFocus()')}</div>
  <button class="dial" aria-label="زيادة التكرار" onclick="countBy(1)" style="--turn:${100*r.count/goal}%"><div><b>${r.count}</b>من ${goal}<small>${r.count===goal?'اكتمل التكرار':'اضغط للتكرار'}</small></div></button>
  <div class="center">${btn('↶ تراجع','countBy(-1)')}</div>
@@ -156,26 +157,27 @@ function stats(){
  ${link('خريطة المصحف','map',0,'full primary')}${link('مواضع الضعف','weak',0,'full')}${link('سجل الإنجاز','history',0,'full')}`
 }
 function historyView(){return Object.keys(state.logs).sort().reverse().map(k=>`<section><strong>${k} · ${state.logs[k].mode===40?'حفظ':'إتقان'}</strong><p>${ranges(state.logs[k].pages)}</p>${btn('استعراض الورد',"d=day('"+k+"');go('wird')")}</section>`).join('')||'<section>لا يوجد إنجاز مسجل بعد</section>'}
-const stages=['لم يبدأ','درس اليوم','الأمس','الربط','المراجعة','محفوظ سابق','فائت'],strength=['لم يُقيّم','ضعيف','يحتاج تثبيتًا','جيد','متقن']
+const stages=['لم يبدأ','درس اليوم','الأمس','الربط','المراجعة','محفوظ سابق','فائت','محفوظ جزئي'],strength=['لم يُقيّم','ضعيف','يحتاج تثبيتًا','جيد','متقن']
 function stage(p){
+ if(a.pre.parts.has(p)&&!a.pre.full.has(p)&&!a.covered.includes(p))return 7
  if((a.miss.includes(p)||a.groups.slice(0,d-a.cycle).some(g=>g.includes(p)))&&!seq(a.cycle,d-a.cycle+1).some(n=>state.checks[ck(n,'r',p)]))return 6
  if(a.fresh.includes(p))return 1
  if(a.y.includes(p))return 2
  if(a.l.includes(p))return 3
- if(a.old.includes(p))return p<state.start?5:4
+ if(a.old.includes(p))return a.pre.full.has(p)?5:4
  return 0
 }
 function mapView(){
- return '<section>'+stages.map((t,i)=>'<span class="chip c'+i+'">'+t+'</span>').join('')+'<small>اختر الوجه لعرض سجله وغريب القرآن.</small></section><div class="map">'+seq(1,604).map(p=>`<button aria-label="الوجه ${p} ${stages[stage(p)]}" class="c${stage(p)}" onclick="go('page',${p})">${p}</button>`).join('')+'</div>'
+ return '<section>'+link('إضافة محفوظ سابق','prior',0,'full')+stages.map((t,i)=>'<span class="chip c'+i+'">'+t+'</span>').join('')+'<small>اختر الوجه لعرض سجله وغريب القرآن.</small></section><div class="map">'+seq(1,604).map(p=>`<button aria-label="الوجه ${p} ${stages[stage(p)]}" class="c${stage(p)}" onclick="go('page',${p})">${p}</button>`).join('')+'</div>'
 }
 function weakList(){
  return '<section><h3>مراجعة إضافية</h3><small>لا تغيّر ورد تكرار</small>'+seq(1,604).filter(p=>state.weak[p]||[1,2].includes(state.ratings[p])).map(p=>`<button class="line" onclick="go('page',${p})">الوجه ${p} · ${esc(state.weak[p]||strength[state.ratings[p]])} ‹</button>`).join('')+'</section>'+link('اختر من الخريطة','map',0,'full')
 }
 function detail(){
  let p=arg,index=stage(p),log=a.a.find(l=>l.pages.includes(p)),events=Object.keys(state.checks).filter(k=>k.endsWith('|p'+p)&&state.checks[k]&&day(k.slice(0,10))<=d).sort().reverse()
- const base=Math.min(state.prior&&state.start>1?day(state.priorDate):Infinity,a.first+32||Infinity)
- const enter=log?base+6*Math.max(0,Math.ceil((log.d+27-base)/6)):index>=5?day(state.priorDate):Infinity
- return `<section><span class="chip c${index}">${stages[index]}</span><h2>الوجه ${p}</h2>${span(p)}${link('غريب القرآن','ghareeb',p,'full')}</section>
+ const base=Math.min(a.pre.base,a.first+32||Infinity)
+ const enter=a.pre.times.get(p)??(log?base+6*Math.max(0,Math.ceil((log.d+27-base)/6)):Infinity)
+ return `<section><span class="chip c${index}">${stages[index]}</span><h2>الوجه ${p}</h2>${span(p)}${priorInfo(p)}${link('غريب القرآن','ghareeb',p,'full')}</section>
  <section><h3>تقييم التسميع</h3><label class="line">قوة الحفظ<select id="rating">${options(strength.map((t,i)=>[i,t]),state.ratings[p]||0)}</select></label>
  <label class="line">موضع الضعف<select id="weak">${options(['','نسيان','تردد','تشابه آيات','ضعف الوصل','خطأ في الضبط'].map(t=>[t,t||'لا يوجد']),state.weak[p])}</select></label>
  <label>ملاحظات الشيخ<textarea id="note" rows="3" maxlength="4000">${esc(state.notes[p])}</textarea></label>${btn('حفظ التقييم','rate()','primary full')}</section>
@@ -189,24 +191,16 @@ function rate(){
  if(save(next,true)){draw();toast('حُفظ التقييم')}
 }
 function settings(){
- return `<section><h3>إعداد المسار</h3><label class="line">وجه البداية<input type="number" id="start" value="${state.start}" min="1" max="604"></label>
- <label class="line"><input id="prior" type="checkbox" ${state.prior?'checked':''}>أدرج ما قبل البداية في المراجعة</label>
- <label class="line"><input id="ending" type="checkbox" ${state.ending?'checked':''}>تجميع الأوجه الأخيرة وفق الجدول الأصلي</label><small>للمسار المنتظم من الوجه 1 فقط، دون تجاوز 604.</small>
+ return `<section><strong>المحفوظ السابق</strong><small>أضف سورة أو أوجهًا متفرقة إلى المراجعة دون إعادة حفظها.</small>${link('إضافة محفوظ سابق','prior',0,'full primary')}</section><section><h3>إعداد المسار</h3><label class="line">وجه البداية<input type="number" id="start" value="${state.start}" min="1" max="604"></label>
+ <label class="line"><input id="prior" type="checkbox" >أضف كل ما قبل البداية كمحفوظ سابق</label>
+ <small>ترك الخيار فارغًا يحافظ على المحفوظ المسجّل دون إضافة.</small><label class="line"><input id="ending" type="checkbox" ${state.ending?'checked':''}>تجميع الأوجه الأخيرة وفق الجدول الأصلي</label><small>للمسار المنتظم من الوجه 1 فقط، دون تجاوز 604.</small>
  <label class="line">المظهر<select id="theme" onchange="state.theme=this.value;save();draw()">${options([['auto','تلقائي'],['light','فاتح'],['dark','داكن']],state.theme)}</select></label>
  ${btn('حفظ الإعدادات','configure()','primary full')}</section>${quota()}
  <section><h3>بياناتي</h3><small>تبقى محليًا على هذا الجهاز. احتفظ بنسخة خارجية قبل حذف التطبيق أو بيانات المتصفح.</small>${btn('تصدير نسخة احتياطية','download()','full')}
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام بدءًا من اليوم 33 عند الانتظام. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 13 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
-}
-function configure(){
- let start=+$('start').value,prior=$('prior').checked,ending=$('ending').checked
- if(!int(start,1,604))return toast('اختر وجهًا من 1 إلى 604')
- if(start!==state.start&&entries(state,Infinity).length)return toast('وجه البداية ثابت بعد تسجيل الإنجاز')
- const next={...state,start,prior,ending}
- if(prior&&(!state.prior||state.start!==start))next.priorDate=iso(today())
- if(save(next,true)){draw();toast('حُفظت الإعدادات')}
+ <small>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 14 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
