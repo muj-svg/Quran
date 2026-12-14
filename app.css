@@ -101,3 +101,9 @@ main.inner{padding-bottom:calc(126px + var(--safe))}
 #limits label{flex:1;min-width:0}
 #chapter[hidden]{display:none}
 .session .full,.spot+.full{margin-top:10px}
+@font-face{font-family:Ayah;src:url('./amiri.ttf') format('truetype');font-display:swap}
+.edgeGroup{margin:12px 0 16px;padding:12px 14px;background:var(--ivory);border-radius:17px;text-align:right}
+.edgeHead{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--title)}
+.edgeHead b{background:var(--surface);border:1px solid #b996525e;min-width:44px;padding:1px 10px;border-radius:20px;text-align:center}
+.edge+.edge{border-top:1px solid var(--line);padding-top:12px;margin-top:10px}
+.ayah{font:normal 23px/2.12 Ayah,serif;color:var(--text);padding:4px 0 8px;overflow-wrap:break-word}
