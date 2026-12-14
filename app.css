@@ -107,3 +107,18 @@ main.inner{padding-bottom:calc(126px + var(--safe))}
 .edgeHead b{background:var(--surface);border:1px solid #b996525e;min-width:44px;padding:1px 10px;border-radius:20px;text-align:center}
 .edge+.edge{border-top:1px solid var(--line);padding-top:12px;margin-top:10px}
 .ayah{font:normal 23px/2.12 Ayah,serif;color:var(--text);padding:4px 0 8px;overflow-wrap:break-word}
+.voiceBtn{background:var(--surface);color:var(--title);border:1px solid #aa8d55;margin:8px 0}
+dialog.voicePanel{max-height:85dvh;overflow:auto;border-radius:24px}
+.voicePanel .btn,.voicePanel select{margin-top:10px}
+.voicePanel label{display:block;min-width:0;flex:1}
+.voicePanel label.line{display:flex;justify-content:flex-start;gap:14px}
+#modal.voicePanel input[type=checkbox]{width:24px;flex:none}
+.voiceLive{background:linear-gradient(140deg,#073b33,#136c55);color:white;border-radius:20px;padding:20px;text-align:center}
+.voiceLive strong,.voiceLive p{color:white}
+#vHint{font-size:26px;color:#ffe4a3}
+#vFlag{min-height:26px}
+.voicePanel{width:min(94vw,480px);padding:18px;overflow-wrap:anywhere}
+.voicePanel .ayah{font:23px/1.95 Ayah,serif}
+.voicePanel mark{background:#ffe7a6;color:#183f34;border-radius:5px}
+.voicePanel summary{margin:12px 0}
+.voicePanel input:not([type=checkbox]),.voicePanel select{max-width:100%;width:100%}

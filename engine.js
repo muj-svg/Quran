@@ -6,6 +6,8 @@ const seq=(a,n)=>Array.from({length:Math.max(0,n)},(_,i)=>a+i)
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), valid=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(day(s))&&iso(day(s))===s
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 function migrate(x,now){
+ if(x.voices!=null&&(!Array.isArray(x.voices)||x.voices.some(r=>!obj(r)||!valid(r.date)||!int(r.score,0,4)||!int(r.hints,0,1e7)||typeof r.title!=="string")))throw Error()
+ if(x.spots?.some(z=>z.log.some(h=>h.voice&&(!int(h.voice.w,1,1000)||typeof h.voice.text!=="string"||typeof h.voice.kind!=="string"))))throw Error()
  if(x.reading!=null&&(!obj(x.reading)||!int(x.reading.start,1,604)||!int(x.reading.q,0,604)||!obj(x.reading.log)||Object.entries(x.reading.log).some(([k,v])=>!valid(k)||!int(v,0,604))))throw Error()
  if(x.actual&&(!valid(x.actual.start)||!Array.isArray(x.actual.old)||!x.actual.old.every(p=>int(p,1,604))||!obj(x.actual.pass)||Object.values(x.actual.pass).some(v=>!Array.isArray(v)||v.some(t=>!Number.isInteger(t)))))throw Error()
  if(x.overall!=null&&!obj(x.overall)||x.spots!=null&&(!Array.isArray(x.spots)||x.spots.some(z=>!int(z.i,-1,113)||!int(z.l,1,z.i<0?604:lengths[z.i])||!int(z.h,z.l,z.i<0?604:lengths[z.i])||!Array.isArray(z.log)||!z.log.length||z.log.some(h=>typeof h.date!=="string"||!valid(h.date)||!int(h.score,1,4)))))throw Error()
