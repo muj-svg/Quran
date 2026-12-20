@@ -1,5 +1,5 @@
 import {init} from './listen19.mjs'
-let model,session,range,point,seen=false,chain=Promise.resolve()
+let list,model,session,range,point,seen=false,chain=Promise.resolve()
 const ayah=a=>model.words.get(range.surah+'-'+a)||[]
 const within=w=>w&&w.surah===range.surah&&w.ayah>=range.fromAyah&&w.ayah<=range.toAyah
 function format(e){
@@ -8,10 +8,10 @@ function format(e){
 }
 async function receive(m){
  if(m.type==='load'){
-  model=await init()
+  list=m.list;model=await init(list)
   postMessage({type:'ready'})
  }else if(m.type==='start'){
-  range=m.range
+  range=list?{surah:1,fromAyah:1,toAyah:list.length}:m.range
   session=model.engine.startMemorization(range)
   session.subscribe(e=>{
    if(e.type==='position'){

@@ -158,7 +158,7 @@ function linkBadge(p){
  if(!x)return ''
  return '<small>أيام الربط المنجزة · '+Math.min(30,x.days.length)+' من 30</small>'+(x.ready===d+1?'<strong>يدخل المراجعة غدًا</strong>':x.needs?btn('تقييم الثبات بعد الانقطاع','confirmStable('+p+')','full'):'')
 }
-function tasks(){return (screen==="r"?cycleCard():"")+(["r","l","w"].includes(screen)&&a[screen].length?voiceButton(screen):"")+baseTasks()}function baseTasks(){if(screen==="r"&&a.r.length)return sessionReview();return oldTasks()}
+function tasks(){return (screen==="r"?cycleCard():"")+(["r","l","w"].includes(screen)&&a[screen].length?voiceButton(screen):"")+baseTasks()+(screen==="l"?reviewJournal("l"):"")}function baseTasks(){if(screen==="r"&&a.r.length)return sessionReview();return oldTasks()}
 function oldTasks(){
  const k=screen,ps=a[k],n=ps.filter(p=>checked(k,p)).length
  return (k==='fresh'?quota():'')+`<section><h3>${({fresh:a.m===40?'حفظ جديد · 40 مرة':'إتقان · 30 مرة',y:'5 مرات غيبًا لكل وجه',l:'مرة واحدة غيبًا',r:'مراجعة الجولة غيبًا',w:'من السبت إلى الجمعة · '+iso(a.week)})[k]}</h3>
@@ -220,7 +220,7 @@ function stats(){
  <section><h3>الأوجه المنجزة في آخر 7 أيام</h3><div class="chart">${values.map((v,i)=>`<div>${v}<i style="height:${Math.max(3,95*v/Math.max(1,...values))}px"></i>${fmt(d-6+i).split('،')[0]}</div>`).join('')}</div></section>
  ${link('خريطة المصحف','map',0,'full primary')}${link('مواضع الضعف','weak',0,'full')}${link('سجل الإنجاز','history',0,'full')}`
 }
-function historyView(){return Object.keys(state.logs).sort().reverse().map(k=>`<section><strong>${k} · ${state.logs[k].mode===40?'حفظ':'إتقان'}</strong><p>${ranges(state.logs[k].pages)}</p>${btn('استعراض الورد',"d=day('"+k+"');go('wird')")}</section>`).join('')||'<section>لا يوجد إنجاز مسجل بعد</section>'}
+function historyView(){return reviewJournal()+reviewJournal("l")+pastHistory()}function pastHistory(){return Object.keys(state.logs).sort().reverse().map(k=>`<section><strong>${k} · ${state.logs[k].mode===40?'حفظ':'إتقان'}</strong><p>${ranges(state.logs[k].pages)}</p>${btn('استعراض الورد',"d=day('"+k+"');go('wird')")}</section>`).join('')||'<section>لا يوجد إنجاز مسجل بعد</section>'}
 const stages=['لم يبدأ','درس اليوم','الأمس','الربط','المراجعة','محفوظ سابق','فائت','محفوظ جزئي'],strength=['لم يُقيّم','ضعيف','يحتاج تثبيتًا','جيد','متقن']
 function stage(p){
  if(a.pre.parts.has(p)&&!a.pre.full.has(p)&&!a.covered.includes(p))return 7
@@ -267,7 +267,7 @@ function settings(){
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام وفق الجدول الزمني افتراضيًا. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.3 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.5.0 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
@@ -294,11 +294,11 @@ function sessionReview(){
  ${n<ps.length?btn('أتممت الورد كاملًا','markAll()','full primary')+btn('توقفت عند وجه','stopPage()','full'):''}
  </section><section><strong>تقييم الورد</strong><small>اختياري · تبقى مواضع الضعف مستقلة</small>
  <div class="quick">${strength.slice(1).map((s,i)=>`<button aria-pressed="${state.overall?.[iso(d)]===i+1}" onclick="setOverall(${i+1})">${s}</button>`).join('')}</div></section>
- ${spotList(true)}
+ ${reviewJournal()}${spotList(true)}
  <section><details><summary>تفاصيل الأوجه والغريب والملاحظات</summary>${oldTasks().split('</section>').slice(1).join('</section>')}</details></section>`
 }
 function setOverall(v){
- const s=structuredClone(state);s.overall??={};s.overall[iso(d)]=v
+ const s=structuredClone(state);s.overall??={};s.overall[iso(d)]=v;delete s.autoId
  if(save(s,true)){draw();toast('حُفظ التقييم العام')}
 }
 function stopPage(){

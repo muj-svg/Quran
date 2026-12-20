@@ -1,4 +1,4 @@
-const voiceFiles=['voice-worker.mjs','listen19.mjs','tap19.js','voice-part1.bin','voice-part2.bin','ref-v3.json','ort-wasm-simd-threaded.wasm','ort-wasm-simd-threaded.mjs']
+const voiceFiles=['tap19.js','voice-part1.bin','voice-part2.bin','ref-v3.json','ort-wasm-simd-threaded.wasm','ort-wasm-simd-threaded.mjs']
 const voiceCache='ward-voice1821-'+new URL('.',location.href).href
 const faultLabels={added_word:'زيادة قرب',wrong_word:'استبدال',omitted_word:'ترك',skipped_passage:'تجاوز مقطع عند'}
 let voice=null
@@ -37,22 +37,30 @@ function openVoice(k){
  if(state.noVoice!==false||!['free','w','r','l'].includes(k))return
  const m=$('modal')
  const ranges=k==='free'?[]:a[k].flatMap(p=>lesson(p,k).map(x=>({surah:x.i+1,fromAyah:x.from,toAyah:x.to==='آخرها'?lengths[x.i]:x.to,p})))
- const v=voice={k,ranges,flags:new Map(),hints:0}
+ const v=voice={day:d,k,ranges,flags:new Map(),hints:0}
+ const multi=k==='r'||k==='l'
  const old=state.resume?.[k]
+ if(multi&&old?.sig===JSON.stringify([d,ranges])&&Array.isArray(old.errors)&&Array.isArray(old.cover))v.draft=old
  const idx=old?ranges.findIndex(t=>t.surah===old.surah&&t.fromAyah<=old.at&&t.toAyah>=old.at):-1
- if(old&&(idx>=0||k==='free')&&int(old.surah,1,114)&&int(old.at,1,lengths[old.surah-1])&&int(old.toAyah,old.at,lengths[old.surah-1]))v.resume=old
+ if(old&&(!old.sig||v.draft)&&(idx>=0||k==='free')&&int(old.surah,1,114)&&int(old.at,1,lengths[old.surah-1])&&int(old.toAyah,old.at,lengths[old.surah-1]))v.resume=old
  m.classList.add('voicePanel')
  m.oncancel=e=>{e.preventDefault();exitVoice()}
- m.onclose=()=>{if(voice===v)releaseVoice();m.classList.remove('voicePanel');m.oncancel=m.onclose=null}
+ m.onclose=()=>{if(m.open)return;if(voice===v)releaseVoice();m.classList.remove('voicePanel');m.oncancel=m.onclose=null}
  m.showModal()
  m.innerHTML=`<h3>التسميع ${k==='free'?'الحر':'· '+labels[k]}</h3>
  ${k==='free'?`<label>السورة<select id="vS" onchange="$('vL').value=1;$('vH').value=lengths[+this.value]">${options(names.map((n,i)=>[i,n]),0)}</select></label>
- <div class="actions"><label>من الآية<input id="vL" type="number" inputmode="numeric" value="1"></label><label>إلى الآية<input id="vH" type="number" inputmode="numeric" value="7"></label></div>`:`<label>اختر مقطعًا من وردك<select id="vPart">${options(ranges.map((x,i)=>[i,'وجه '+x.p+' · '+names[x.surah-1]+' '+x.fromAyah+' – '+x.toAyah]),0)}</select></label>`}
- ${v.resume?btn('استئناف من '+names[old.surah-1]+' · الآية '+old.at,'resumeVoice(this)','full voiceBtn'):''}
+ <div class="actions"><label>من الآية<input id="vL" type="number" inputmode="numeric" value="1"></label><label>إلى الآية<input id="vH" type="number" inputmode="numeric" value="7"></label></div>`:`<label>اختر نطاق التسميع<select id="vPart" onchange="chooseStart(this.value)">${multi?'<option value="-1">'+(k==='r'?'المراجعة كاملة':'الربط كاملًا')+' · '+a[k].length+' أوجه</option><option value="-2">من آية محددة حتى نهاية الورد</option>':''}<optgroup label="مقطع واحد">${options(ranges.map((x,i)=>[i,'وجه '+x.p+' · '+names[x.surah-1]+' '+x.fromAyah+' – '+x.toAyah]),multi?-1:0)}</optgroup></select></label><label id="fromBlock" hidden style="display:none">البداية<select id="fromVerse"></select></label>` }
+ ${v.resume?btn('متابعة التسميع من '+names[old.surah-1]+' · الآية '+old.at,'resumeVoice(this)','full voiceBtn'):''}
+ ${multi?'<small>عند الإنهاء تُحفظ التنبيهات تلقائيًا، ويُقدّر الأداء عند تتبّع جميع الآيات. يمكنك تعديلها قبل إضافة مواضع الضعف.</small>':''}
  <small>يعمل على جهازك. لا يُحفظ الصوت ولا يتغيّر إنجاز الورد. قد يخطئ المحرك في تحديد الكلمات.</small>
  <p id="vStatus" role="status">يحتاج التجهيز الأول إلى نحو 49 ميجابايت.</p>
  ${btn('تجهيز التسميع','prepareVoice(this)','full primary')}${btn('إغلاق','exitVoice()','full')}`
 }
+function chooseStart(value){
+ const el=$('fromBlock');el.hidden=value!='-2';el.style.display=el.hidden?'none':'block'
+ if(!el.hidden)$('fromVerse').innerHTML=options(verseList(voice.ranges).map(([s,n],i)=>[i,names[s-1]+' · '+n]),0)
+}
+function verseList(rs){return rs.flatMap(r=>seq(r.fromAyah,r.toAyah-r.fromAyah+1).map(n=>[r.surah,n,r.p]))}
 function resumeVoice(b){
  const v=voice,t=v.resume
  if(v.k==='free'){$('vS').value=t.surah-1;$('vL').value=t.at;$('vH').value=t.toAyah}
@@ -75,7 +83,28 @@ function failedVoice(v,msg){
 }
 async function prepareVoice(b){
  const v=voice
- const range=v.k==='free'?{surah:+$('vS').value+1,fromAyah:+$('vL').value,toAyah:+$('vH').value}:v.ranges[+$('vPart').value]
+ if(['r','l'].includes(v.k)){
+ const mode=+$('vPart').value
+ v.whole=mode===-1
+ v.parts=mode<0||v.from?v.ranges.slice():[v.ranges[mode]]
+ if(mode===-2||v.from){
+ const [s,n]=v.from?[v.resume.surah,v.from]:verseList(v.parts)[+$('fromVerse').value]
+ v.parts=v.parts.slice(v.parts.findIndex(t=>t.surah===s&&t.fromAyah<=n&&t.toAyah>=n))
+ v.parts[0]={...v.parts[0],fromAyah:n};v.whole=false
+ }
+ v.list=verseList(v.parts);v.covered=new Set();v.offset=0;v.prev=[]
+ if(v.from&&v.draft){
+ const t=v.draft
+ const parts=v.ranges.slice(t.start,t.end)
+ parts[0]={...parts[0],fromAyah:t.first}
+ const all=verseList(parts)
+ if(JSON.stringify(all.slice(t.offset))===JSON.stringify(v.list)){
+ v.original=parts;v.offset=t.offset;v.covered=new Set(t.cover);v.prev=t.errors;v.hints=t.hints;v.whole=t.whole
+ }
+ }
+ v.original??=v.parts;v.total=verseList(v.original).length
+ }
+ const range=v.parts?.[0]??(v.k==='free'?{surah:+$('vS').value+1,fromAyah:+$('vL').value,toAyah:+$('vH').value}:v.ranges[+$('vPart').value])
  if(!range||!int(range.fromAyah,1,lengths[range.surah-1])||!int(range.toAyah,range.fromAyah,lengths[range.surah-1]))return $('vStatus').textContent='تحقق من حدود الآيات وترتيبها'
  v.range={...range,fromAyah:v.from??range.fromAyah};b.disabled=true
  $('modal').querySelectorAll('button:not(:last-child)').forEach(el=>el.disabled=true)
@@ -89,7 +118,7 @@ async function prepareVoice(b){
  if(!await c.match(file)){
  const r=await fetch(file,{signal:v.abort.signal,cache:'no-store'})
  if(!r.ok)throw Error(file)
- await c.put(file,r)
+ try{await c.put(file,r)}catch(err){if(err.name!=='QuotaExceededError')throw err;v.onlineOnly=true;break}
  }
  }
  if(v!==voice)return
@@ -97,16 +126,24 @@ async function prepareVoice(b){
  v.worker=new Worker('./voice-worker.mjs',{type:'module'})
  v.worker.onerror=()=>failedVoice(v,'تعذّر تشغيل المحرك. تحقق من ملفات الإصدار ودعم المتصفح.')
  v.worker.onmessage=e=>voiceEvent(v,e.data)
- v.worker.postMessage({type:'load'})
- }catch{failedVoice(v,'تعذر تجهيز ملفات التسميع. تحقق من الاتصال والمساحة واكتمال رفع الملفات.')}
+ v.worker.postMessage({type:'load',list:v.list})
+ }catch(err){failedVoice(v,'تعذّر تجهيز التسميع. '+esc(err.message))}
 }
-function voiceTitle(v){const x=v.range;return names[x.surah-1]+' · '+x.fromAyah+' – '+x.toAyah}
+function voiceTitle(v){
+ if(v.list){const [s,n]=v.list[0],[t,l]=v.list.at(-1);return names[s-1]+' '+n+' — '+names[t-1]+' '+l}
+ const x=v.range;return names[x.surah-1]+' · '+x.fromAyah+' – '+x.toAyah}
 function voiceEvent(v,m){
  if(v!==voice)return
  if(m.type==='error')return failedVoice(v,'تعذرت معالجة الصوت. احذف ملفات التسميع من الإعدادات وأعد تجهيزها.')
  if(m.type==='ready'){
- $('modal').innerHTML='<h3>'+voiceTitle(v)+'</h3><small>المحرك جاهز. اسمح بالميكروفون عند الطلب وابدأ القراءة بعد ظهور إشارة الاستماع.</small>'+btn('بدء التسميع','recordVoice(this)','full primary')+btn('إغلاق','exitVoice()','full')
+ $('modal').innerHTML='<h3>'+voiceTitle(v)+'</h3><small>'+(v.onlineOnly?'مساحة التخزين غير كافية. يلزم الاتصال لتحميل الملفات غير المخزنة. ':'')+'المحرك جاهز. اسمح بالميكروفون عند الطلب وابدأ القراءة بعد ظهور إشارة الاستماع.</small>'+btn('بدء التسميع','recordVoice(this)','full primary')+btn('إغلاق','exitVoice()','full')
  }else if(m.type==='place'){
+ if(v.list){
+ const [s,n,p]=v.list[m.a-1]
+ if(v.last!==m.a){v.last=m.a;v.covered.add(v.offset+m.a);checkpoint(v)}
+ $('vPlace').textContent=names[s-1]+' · الآية '+n+' · الوجه '+p
+ $('vHint').textContent='';return
+ }
  if(m.a!==v.last){v.last=m.a;save({...state,resume:{...state.resume,[v.k]:{...v.range,at:m.a}}})}
  $('vPlace').textContent='الآية '+m.a+' · الكلمة '+m.w
  $('vHint').textContent=''
@@ -114,8 +151,9 @@ function voiceEvent(v,m){
  else if(m.type==='flag'){
  if(m.state==='confirmed')v.flags.set(m.id,m.item)
  else v.flags.delete(m.id)
+ if(v.list)checkpoint(v)
  const x=[...v.flags.values()].at(-1)
- $('vFlag').textContent=x?'راجع الآية '+x.a+' · '+(faultLabels[x.kind]||'تنبيه')+' '+x.text:''
+ $('vFlag').textContent=x?'راجع '+(v.list?names[v.list[x.a-1][0]-1]+' '+v.list[x.a-1][1]:x.a)+' · '+(faultLabels[x.kind]||'تنبيه')+' '+x.text:''
  }else if(m.type==='ack')v.queue-=m.seconds
  else if(m.type==='done')voiceReport(v,m)
 }
@@ -144,9 +182,12 @@ async function recordVoice(b){
  const mute=ctx.createGain();mute.gain.value=0
  ctx.createMediaStreamSource(stream).connect(tap).connect(mute).connect(ctx.destination)
  $('modal').innerHTML=`<h3>${voiceTitle(v)}</h3><div class="voiceLive"><strong>● جارٍ الاستماع</strong><p id="vPlace">ابدأ القراءة غيبًا</p><b id="vHint"></b><p role="status" id="vFlag"></p></div>
- ${btn('لقّنّي الكلمة التالية',"voice.hints++;voice.worker.postMessage({type:'hint'})",'full')}
+ ${btn('لقّنّي الكلمة التالية',"voice.hints++;if(voice.list)checkpoint(voice);voice.worker.postMessage({type:'hint'})",'full')}
+ ${v.list?btn('إيقاف مؤقت وحفظ الموضع','pauseVoice()','full'):''}
  ${btn('إنهاء ومراجعة التنبيهات','stopVoice()','full primary')}${btn('إلغاء الجلسة','exitVoice()','full')}`
- stream.getAudioTracks()[0].onended=()=>stopVoice()
+ const track=stream.getAudioTracks()[0]
+ track.onended=()=>{if(voice===v&&!v.stopping)v.list?pauseVoice():stopVoice()}
+ if(v.list){track.onmute=track.onended;ctx.onstatechange=()=>{if(ctx.state==='interrupted')track.onended()}}
  }catch{failedVoice(v,'تعذّر فتح الميكروفون. تحقق من إذن الموقع ودعم المتصفح للصوت.')}
 }
 function stopVoice(){
@@ -160,32 +201,71 @@ function finishStream(v){
  if(voice!==v||v.ended)return
  v.ended=true;cutAudio(v);v.worker.postMessage({type:'end'})
 }
-addEventListener('pagehide',()=>{if(voice)exitVoice()})
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&voice?.ctx){if(voice.tap)stopVoice();else exitVoice()}})
+function combined(v,items){
+ const out=v.prev.slice()
+ for(const x of items){
+ if(!v.list[x.a-1]||!Object.hasOwn(faultLabels,x.kind))continue
+ const [s,a,p]=v.list[x.a-1]
+ if(!out.some(y=>y.s===s&&y.a===a&&y.w===x.w&&y.kind===x.kind))out.push({...x,s,a,p})
+ }
+ return out
+}
+function checkpoint(v){
+ const [surah,at]=v.list[(v.last||1)-1],first=v.original[0]
+ const start=v.ranges.findIndex(x=>x.p===first.p&&x.surah===first.surah&&x.fromAyah<=first.fromAyah&&x.toAyah>=first.fromAyah)
+ const t={surah,at,toAyah:lengths[surah-1],sig:JSON.stringify([v.day,v.ranges]),start,end:start+v.original.length,first:first.fromAyah,whole:v.whole,offset:v.offset+(v.last||1)-1,cover:[...v.covered],errors:combined(v,v.flags.values()),hints:v.hints}
+ return save({...state,resume:{...state.resume,[v.k]:t}})
+}
+function pauseVoice(){
+ const v=voice
+ if(!v?.list||!v.tap||v.stopping)return
+ const ok=checkpoint(v)
+ releaseVoice()
+ $('modal').innerHTML='<h3>توقف التسميع مؤقتًا</h3>'+(ok?'<p>أعد قراءة آخر آية عند المتابعة. حُفظت التنبيهات المؤكدة دون الصوت.</p>'+btn('متابعة التسميع',"continueVoice('"+v.k+"')",'full primary'):'<p>تعذّر حفظ آخر موضع.</p>')+btn('إغلاق','exitVoice()','full')
+}
+function continueVoice(k){
+ exitVoice()
+ if(!a[k].length||state.noVoice!==false)return
+ openVoice(k)
+ if(voice?.draft)resumeVoice($('modal').querySelector('button'))
+}
+addEventListener('pagehide',()=>{if(voice?.list&&voice.tap)pauseVoice();else if(voice)exitVoice()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voice?.ctx){if(voice.tap)voice.list?pauseVoice():stopVoice();else exitVoice()}})
 function voiceReport(v,m){
  v.worker.terminate();clearTimeout(v.timer)
  v.items=m.items.filter(x=>Object.hasOwn(faultLabels,x.kind))
+ if(v.list){
+ v.items=combined(v,v.items);v.parts=v.original;v.list=verseList(v.parts)
+ v.full=v.covered.size===v.list.length
+ m.seen=m.seen||v.covered.size>0
+ if(m.seen||v.items.length)autoReview(v)
+ }
  $('modal').innerHTML=`<h3>تقييم التسميع</h3><strong>${voiceTitle(v)}</strong>
+ ${v.list?'<small>تم تتبّع '+v.covered.size+' من '+v.list.length+' آية · '+(v.saved?'حُفظ التقرير تلقائيًا':'لم يُحفظ التقرير')+'</small>':''}
  <small>التنبيهات ${v.items.length} · طلبات التلقين ${v.hints}</small>
  ${v.items.length?'<p>أزل العلامة عن أي تنبيه غير صحيح. تُضاف المواضع المحددة إلى سجل الضعف.</p>':m.seen?'<p>لم يرصد المحرك تنبيهات مؤكدة. راجع أداءك قبل التقييم.</p>':'<p>لم يتعرّف المحرك على القراءة. حاول مجددًا.</p>'}
- ${v.items.map((x,i)=>`<label class="line"><input type="checkbox" checked id="fault${i}"><span>آية ${x.a} · كلمة ${x.w}<br>${faultLabels[x.kind]} <b>${esc(x.text)}</b></span></label>`).join('')}
- ${m.seen||v.items.length?`<label>تقييمك للجلسة<select id="vScore">${options(strength.map((t,i)=>[i,t]),0)}</select></label>
- ${m.seen&&v.last===v.range.toAyah?'<label class="line"><input id="vComplete" type="checkbox">أتممت المقطع كاملًا وراجعت صحة التنبيهات</label>':''}
+ ${v.items.map((x,i)=>`<label class="line"><input type="checkbox" checked id="fault${i}"><span>${x.s?names[x.s-1]+' · ':''}آية ${x.a} · كلمة ${x.w}<br>${faultLabels[x.kind]} <b>${esc(x.text)}</b></span></label>`).join('')}
+ ${m.seen||v.items.length?`<label>تقييمك للجلسة<select id="vScore">${options(strength.map((t,i)=>[i,t]),v.autoScore||0)}</select></label>
+ ${m.seen&&(v.list?v.full:v.last===v.range.toAyah)?'<label class="line"><input id="vComplete" type="checkbox">أتممت المقطع كاملًا وراجعت صحة التنبيهات</label>':''}
  <details><summary>مقارنة المتشابهات</summary><label>اكتب كلمتين أو أكثر مما قرأته<input id="heard" autocomplete="off"></label>${btn('بحث في المصحف','compareText()','full')}<div id="matches"></div></details>
- <small>يُحفظ تقييم الجلسة مستقلًا، ويبقى تسجيل إنجاز الورد يدويًا.</small>${btn('اعتماد التقييم','acceptVoice()','full primary')}`:''}
- ${btn('إغلاق دون حفظ','exitVoice()','full')}`
+ <small>تسجيل إنجاز الورد يدوي. يُحسب التقدير الآلي عند تتبّع جميع الآيات من عدد التنبيهات وطلبات التلقين.</small>${btn(v.list?'اعتماد التعديلات ومواضع الضعف':'اعتماد التقييم','acceptVoice()','full primary')}`:''}
+ ${btn(v.saved?'إغلاق':'إغلاق دون حفظ','exitVoice()','full')}`
  $('modal').scrollTop=0
 }
 function acceptVoice(){
  const v=voice,items=v.items.filter((x,i)=>$('fault'+i).checked),score=+$('vScore').value
- const s=structuredClone(state),date=iso(today()),id=Date.now()
+ const s=structuredClone(state),date=iso(today()),id=v.id||Date.now()
  s.voices??=[];s.spots??=[]
  const complete=!!$('vComplete')?.checked
  if(complete&&s.resume)delete s.resume[v.k]
- if(v.k==='r'&&d===today())trackRounds(s,v,items,complete,score,a.cycle,date)
- s.voices.push({date,id,score,errors:items.length,hints:v.hints,title:voiceTitle(v),k:v.k})
+ if(v.list){
+ if(v.k==="r"&&d===today())for(const range of v.parts)trackRounds(s,{range,hints:v.hints},items.filter(x=>x.s===range.surah&&x.p===range.p),complete,score,a.cycle,date)
+ s.voices=s.voices.filter(r=>r.id!==id)
+ if(v.day===today()&&v.k==="r"&&v.whole&&v.full&&(!s.overall?.[date]||s.autoId===id)){s.overall??={};s.overall[date]=score;delete s.autoId}
+ }
+ s.voices.push({date,id,score,alerts:v.list?items:undefined,errors:items.length,hints:v.hints,title:voiceTitle(v),k:v.k})
  for(const item of items){
- const i=v.range.surah-1
+ const i=(item.s||v.range.surah)-1
  let z=s.spots.find(z=>z.i===i&&z.l===item.a&&z.h===item.a)
  if(!z){z={i,l:item.a,h:item.a,log:[]};s.spots.push(z)}
  z.streak=0;z.round=null;z.cover=[];z.log.push({date,score:2,voice:{...item,id}})
@@ -197,8 +277,8 @@ function sessionLog(){
  return '<section><details><summary>تقييمات التسميع · '+state.voices.length+'</summary>'+state.voices.map((r,i)=>'<div class="line"><div><strong>'+esc(r.title)+'</strong><small>'+r.date+' · '+esc(labels[r.k]||'حر')+' · التلقين '+r.hints+(r.errors==null?'':' · أخطاء '+Number(r.errors))+'</small></div><select aria-label="تقييم الجلسة" onchange="changeVoiceScore('+i+',+this.value)">'+options(strength.map((t,j)=>[j,t]),r.score)+'</select></div>').reverse().join('')+'</details></section>'
 }
 function changeVoiceScore(i,score){
- const s=structuredClone(state);s.voices[i].score=score
- if(save(s,true))toast('حُفظ التقييم')
+ const s=structuredClone(state);s.voices[i].score=score;s.voices[i].auto=false;if(s.autoId===s.voices[i].id){s.overall[s.voices[i].date]=score;delete s.autoId}
+ if(save(s,true)){draw();toast('حُفظ التقييم')}
 }
 function trackRounds(s,v,items,complete,score,cycle,date){
  const x=v.range
@@ -231,11 +311,46 @@ async function compareText(){
  try{
  const ref=(await (await (await caches.open(voiceCache)).match('ref-v3.json')).json()).ayahs
  const match=t=>plainWord(t.w.join(' ')).includes(q.join(' '))
- const src=ref.filter(t=>t.s===v.range.surah&&t.a>=v.range.fromAyah&&t.a<=v.range.toAyah)
+ const src=ref.filter(t=>(v.parts||[v.range]).some(r=>t.s===r.surah&&t.a>=r.fromAyah&&t.a<=r.toAyah))
  const hits=ref.filter(t=>match(t)&&!src.includes(t)).slice(0,5)
  const near=t=>t.w.filter(w=>q.includes(plainWord(w))).length
  const best=src.sort((a,b)=>near(b)-near(a))[0]
  const row=(t,other)=>'<strong>'+names[t.s-1]+' · '+t.a+'</strong><p class="ayah">'+t.w.map(w=>other.w.some(u=>plainWord(u)===plainWord(w))?esc(w):'<mark>'+esc(w)+'</mark>').join(' ')+'</p>'
  target.innerHTML=hits.length?'أقرب آية في المقطع ومطابقات العبارة خارجه. التظليل للكلمات غير المشتركة.'+hits.map(t=>'<hr>'+row(best,t)+row(t,best)).join(''):'لم تظهر مطابقة خارج المقطع. جرّب عبارة أقصر.'
  }catch{target.textContent='تعذرت قراءة مرجع المقارنة'}
+}
+
+function estimateScore(count){return count===0?4:count===1?3:count<=3?2:1}
+function autoReview(v){
+ const s=structuredClone(state),date=iso(today()),id=v.id=Date.now()
+ const count=v.items.length+v.hints
+ const score=v.autoScore=v.full?estimateScore(count):0
+ s.voices??=[]
+ if(s.resume)delete s.resume[v.k]
+ s.voices.push({date,id,k:v.k,score,title:voiceTitle(v),alerts:v.items,errors:v.items.length,hints:v.hints,auto:true,tracked:v.covered.size,total:v.list.length})
+ if(v.day===today()&&v.k==="r"&&v.whole&&v.full&&d===today()&&(!s.overall?.[date]||s.voices.some(r=>r.date===date&&r.id===s.autoId))){
+ s.overall??={};s.overall[date]=score;s.autoId=id
+ }
+ v.saved=save(s,true);if(v.saved)draw()
+}
+function reviewJournal(k='r'){
+ const rows=(state.voices||[]).map((r,j)=>({r,j})).filter(({r})=>r.k===k&&Array.isArray(r.alerts))
+ if(!rows.length)return ''
+ return '<section><details><summary>سجل تسميع '+labels[k]+' · '+rows.length+'</summary>'+rows.reverse().map(({r,j})=>
+ '<hr><strong>'+esc(r.title)+'</strong><small>'+r.date+' · '+(r.auto?'تقدير آلي':'تمت المراجعة')+' · تنبيهات '+r.alerts.length+' · تلقين '+r.hints+'</small>'+
+ (r.total?'<small>تتبّع '+Number(r.tracked)+' من '+Number(r.total)+' آية</small>':'')+
+ '<select aria-label="تقييم التسميع" onchange="changeVoiceScore('+j+',+this.value)">'+options(strength.map((t,i)=>[i,t]),r.score)+'</select>'+
+ r.alerts.map((x,i)=>'<div class="line"><span>'+esc(names[x.s-1])+' '+Number(x.a)+' · الوجه '+Number(x.p)+'<br>'+esc(faultLabels[x.kind])+' '+esc(x.text)+' · الكلمة '+Number(x.w)+'</span>'+btn('استبعاد','excludeAlert('+j+','+i+')')+'</div>').join('')
+ ).join('')+'</details></section>'
+}
+function excludeAlert(j,i){
+ const s=structuredClone(state),r=s.voices[j],x=r.alerts.splice(i,1)[0]
+ r.errors=r.alerts.length
+ if(r.auto&&r.total===r.tracked){
+ r.score=estimateScore(r.errors+r.hints)
+ if(s.autoId===r.id)s.overall[r.date]=r.score
+ }
+ for(const z of s.spots||[])if(z.i===x.s-1&&z.l===x.a)z.log=z.log.filter(h=>!(h.voice?.id===r.id&&h.voice.w===x.w&&h.voice.kind===x.kind))
+ s.spots=(s.spots||[]).filter(z=>z.log.length)
+ if(save(s,true))draw()
 }
