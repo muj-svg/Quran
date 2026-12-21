@@ -6,6 +6,7 @@ const seq=(a,n)=>Array.from({length:Math.max(0,n)},(_,i)=>a+i)
 const obj=x=>x&&typeof x==='object'&&!Array.isArray(x), valid=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(day(s))&&iso(day(s))===s
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b
 function migrate(x,now){
+ if(x.extra!=null&&(!obj(x.extra)||Object.entries(x.extra).some(([k,v])=>!valid(k)||!Array.isArray(v)||v.some(ps=>!Array.isArray(ps)||ps.some(p=>!int(p,1,604))))))throw Error()
  if(x.voices!=null&&(!Array.isArray(x.voices)||x.voices.some(r=>!obj(r)||!valid(r.date)||!int(r.score,0,4)||!int(r.hints,0,1e7)||typeof r.title!=="string")))throw Error()
  if(x.spots?.some(z=>z.log.some(h=>h.voice&&(!int(h.voice.w,1,1000)||typeof h.voice.text!=="string"||typeof h.voice.kind!=="string"))))throw Error()
  if(x.reading!=null&&(!obj(x.reading)||!int(x.reading.start,1,604)||!int(x.reading.q,0,604)||!obj(x.reading.log)||Object.entries(x.reading.log).some(([k,v])=>!valid(k)||!int(v,0,604))))throw Error()
@@ -74,21 +75,33 @@ function review(s,a,d,pre){
 
  const base=Math.min(pre.base,a.length?a[0].d+32:Infinity)
  if(d<base)return {progress,base,groups:[],old:[],r:[],miss:[],mature:new Set()}
- const cycle=d-(d-base)%6
+ // Additional recitations consume review slots, never calendar days of linking.
+ const extras=Object.entries(s.extra||{}).filter(([k])=>day(k)>=base&&day(k)<=d)
+ const cursor=d+extras.reduce((n,[,v])=>n+v.length,0),index=(cursor-base)%6
+ const slots=[]
+ for(let n=d;slots.length<12;n--){
+  slots.unshift({date:n})
+  const rows=s.extra?.[iso(n)]||[]
+  for(let j=rows.length-1;j>=0&&slots.length<12;j--)slots.unshift({date:n,pages:rows[j]})
+ }
+ const days=slots.slice(-index-1).concat(seq(d+1,5-index).map(date=>({date})))
+ const prior=slots.slice(-index-7,-index-1)
+ const has=(slot,p)=>slot.pages?slot.pages.includes(p):!!s.checks[ck(slot.date,'r',p)]
+ const cycle=days[0].date
  const aged=c=>progress?[...progress].filter(([p,x])=>x.ready<=c).map(([p])=>p):a.filter(l=>l.d<=c-27).flatMap(l=>l.pages)
  const mature=new Set(aged(progress?d:cycle))
  const collect=(c,end)=>[...new Set([...pre.times].filter(([p,t])=>t<=end).map(([p])=>p).concat(aged(progress?end:c)))].sort((a,b)=>a-b)
- const old=collect(cycle,d),dates=seq(cycle-6,12).map(i=>iso(i)+'|r|p')
- const miss=cycle===base?[]:collect(cycle-6,cycle-1).filter(p=>!dates.slice(0,6).some(k=>s.checks[k+p]))
+ const old=collect(cycle,d)
+ const miss=cursor-index===base?[]:collect(prior[0].date,prior[5].date).filter(p=>!prior.some(slot=>has(slot,p)))
  let rest=[...new Set([...miss,...old])],groups=[]
  for(let i=0;i<6;i++){
-  const available=rest.filter(p=>(progress?progress.get(p)?.ready<=cycle+i:mature.has(p))||pre.times.get(p)<=cycle+i)
+  const available=rest.filter(p=>(progress?progress.get(p)?.ready<=days[i].date:mature.has(p))||pre.times.get(p)<=days[i].date)
   let g=available.slice(0,Math.ceil(available.length/(6-i)))
-  groups.push(g)
+  groups.push(days[i].pages||g)
   const assigned=new Set(g)
-  rest=cycle+i<d?rest.filter(p=>!s.checks[dates[6+i]+p]):rest.filter(p=>!assigned.has(p))
+  rest=i<index?rest.filter(p=>!has(days[i],p)):rest.filter(p=>!assigned.has(p))
  }
- return {progress,base,cycle,old,groups,r:groups[d-cycle],miss,mature}
+ return {progress,base,cycle,old,groups,days,index,round:cursor-index,r:groups[index],miss,mature}
 }
 function plan(s,d){
  const a=entries(s,d),past=a.filter(l=>l.d<d),pre=previous(s,d),rp=review(s,past,d,pre),old=rp.mature

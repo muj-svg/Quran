@@ -206,7 +206,7 @@ function movePage(n){if(int(n,1,604))arg=n;draw();scrollTo(0,0)}
 const fmt=n=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(n*86400000))
 function plans(){
  const tabs='<div class="tabs">'+[['week','7 أيام'],['cycle','الجولة'],['sim','محاكاة']].map(([k,t])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';draw()">${t}</button>`).join('')+'</div>'
- if(tab==='cycle')return tabs+(a.groups.length?cycleCard()+a.groups.map((g,i)=>`<section><div class="flex"><strong>${fmt(a.cycle+i)}</strong>${a.cycle+i===d?'اليوم':a.cycle+i<d?'أُنجز '+g.filter(p=>state.checks[ck(a.cycle+i,'r',p)]).length+' من '+g.length:g.length}</div>${ranges(g)}</section>`).join(''):'<section>تبدأ الجولة الأولى '+(isFinite(a.base)?iso(a.base):'عند دخول أول وجه للمراجعة')+'</section>')+link('العرض الأسبوعي','w',0,'full')
+ if(tab==='cycle')return tabs+(a.groups.length?cycleCard()+a.groups.map((g,i)=>`<section><div class="flex"><strong>${fmt(a.days[i].date)}</strong>${i===a.index?'اليوم':i<a.index?'أُنجز '+reviewDays(a,d,state.checks).days[i].done.length+' من '+g.length:g.length}</div>${ranges(g)}</section>`).join(''):'<section>تبدأ الجولة الأولى '+(isFinite(a.base)?iso(a.base):'عند دخول أول وجه للمراجعة')+'</section>')+link('العرض الأسبوعي','w',0,'full')
  const q=tab==='sim'?trial??state.quota:state.quota
  let future=forecast(state,d,q)
  return tabs+(tab==='sim'?`<section><h3>تجربة نصاب من الغد</h3><label class="line">الأوجه اليومية<select onchange="trial=+this.value;draw()">${options(seq(0,11).map(v=>[v,v]),q)}</select></label>نهاية المسار المتوقعة · ${!a.left?'مكتمل':q?iso(d+Math.ceil(a.left/q)):'متوقف'}<small>محاكاة فقط، لا تغيّر إعداداتك.</small></section>`:'')+
@@ -224,7 +224,8 @@ function historyView(){return reviewJournal()+reviewJournal("l")+pastHistory()}f
 const stages=['لم يبدأ','درس اليوم','الأمس','الربط','المراجعة','محفوظ سابق','فائت','محفوظ جزئي'],strength=['لم يُقيّم','ضعيف','يحتاج تثبيتًا','جيد','متقن']
 function stage(p){
  if(a.pre.parts.has(p)&&!a.pre.full.has(p)&&!a.covered.includes(p))return 7
- if((a.miss.includes(p)||a.groups.slice(0,d-a.cycle).some(g=>g.includes(p)))&&!seq(a.cycle,d-a.cycle+1).some(n=>state.checks[ck(n,'r',p)]))return 6
+ if(a.days?.some(t=>t.pages?.includes(p)))return a.pre.full.has(p)?5:4
+ if((a.miss.includes(p)||a.groups.slice(0,a.index).some(g=>g.includes(p)))&&!seq(a.cycle,d-a.cycle+1).some(n=>state.checks[ck(n,'r',p)]))return 6
  if(a.fresh.includes(p))return 1
  if(a.y.includes(p))return 2
  if(a.l.includes(p))return 3
@@ -267,7 +268,7 @@ function settings(){
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>الحفظ 40 والإتقان 30 والأمس 5. الربط مرة غيبًا والمراجعة كل 6 أيام وفق الجدول الزمني افتراضيًا. يبدأ الأسبوع السبت.</p><p>خطط الحفظ هنا وجه أو وجهان، والإتقان 3 أو 4. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.5.0 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.6.0 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
@@ -291,7 +292,7 @@ function sessionReview(){
  return `<section class="session"><small>مراجعة الجولة غيبًا · ${iso(d)}</small><h3>الأوجه ${ranges(ps)}</h3>
  ${edges(ps,'r')}
  <progress value="${n}" max="${ps.length}"></progress><strong>المنجز ${n} من ${ps.length}</strong>
- ${n<ps.length?btn('أتممت الورد كاملًا','markAll()','full primary')+btn('توقفت عند وجه','stopPage()','full'):''}
+ ${n<ps.length?btn('أتممت الورد كاملًا','markAll()','full primary')+btn('توقفت عند وجه','stopPage()','full'):state.noVoice===false?nextButton():''}
  </section><section><strong>تقييم الورد</strong><small>اختياري · تبقى مواضع الضعف مستقلة</small>
  <div class="quick">${strength.slice(1).map((s,i)=>`<button aria-pressed="${state.overall?.[iso(d)]===i+1}" onclick="setOverall(${i+1})">${s}</button>`).join('')}</div></section>
  ${reviewJournal()}${spotList(true)}
@@ -391,13 +392,13 @@ function correctRead(){
 function reviewDays(p,dayIndex,checks){
  const reviewed=new Set(),pool=new Set([...p.old,...p.miss])
  const days=p.groups.map((group,i)=>{
-  const date=p.cycle+i
-  const done=group.filter(page=>date<=dayIndex&&checks[ck(date,'r',page)])
-  if(date<=dayIndex)for(const page of pool)if(checks[ck(date,'r',page)])reviewed.add(page)
+  const {date,pages}=p.days[i]
+  const done=pages||group.filter(page=>date<=dayIndex&&checks[ck(date,'r',page)])
+  if(date<=dayIndex)for(const page of pool)if(pages?pages.includes(page):checks[ck(date,'r',page)])reviewed.add(page)
   const status=date>dayIndex?'next':!group.length?'empty':done.length===group.length?'ok':date===dayIndex?'now':'late'
   return {date,group,done,status}
  })
- return {days,total:pool.size,done:reviewed.size,index:dayIndex-p.cycle+1,number:1+(p.cycle-p.base)/6}
+ return {days,total:pool.size,done:reviewed.size,index:p.index+1,number:1+(p.round-p.base)/6}
 }
 function cycleCard(){
  if(!a.groups.length)return screen==='home'?'':'<section>تبدأ دورة المراجعة '+(Number.isFinite(a.base)?fmt(a.base):'عند دخول أول وجه للمراجعة')+'</section>'
@@ -406,8 +407,8 @@ function cycleCard(){
  const titles={ok:'مكتمل',late:'غير مكتمل',empty:'بلا ورد',next:'متوقع',now:'قيد الإنجاز'}
  return `<section class="roundBox" aria-label="دورة المراجعة">
  <div class="roundHead"><strong>دورة المراجعة ${c.number}</strong><b>اليوم ${c.index} من 6</b></div>
- <div class="roundDates">${dateText(a.cycle)} – ${dateText(a.cycle+5)}</div>
- <div class="roundDays">${c.days.map(({date,status},i)=>`<button class="rd-${status}" ${date===d?'aria-current="step"':''} aria-label="اليوم ${i+1}، ${titles[status]}" onclick="cycleDay(${i})"><span>${i+1}${status==='ok'?' ✓':status==='late'?' !':''}</span></button>`).join('')}</div>
+ <div class="roundDates">${dateText(a.cycle)} – ${dateText(a.days[5].date)}</div>
+ <div class="roundDays">${c.days.map(({date,status},i)=>`<button class="rd-${status}" ${i===a.index?'aria-current="step"':''} aria-label="اليوم ${i+1}، ${titles[status]}" onclick="cycleDay(${i})"><span>${i+1}${status==='ok'?' ✓':status==='late'?' !':''}</span></button>`).join('')}</div>
  <div class="roundFoot"><span>راجعت <b>${c.done}</b> من ${c.total} وجهًا</span><span>المتبقي <b>${c.total-c.done}</b></span></div></section>`
 }
 function cycleDay(i){
@@ -418,7 +419,7 @@ function cycleDay(i){
  ${group.length?'<strong>الأوجه '+ranges(group)+'</strong>':''}
  ${future?'<small>قد يتغيّر بحسب الإنجاز.</small>':group.length?'<p>المنجز '+done.length+' من '+group.length+'</p>'+(done.length?'<small>تمت مراجعة الأوجه '+ranges(done)+'</small>':'')+(pending.length?'<small>غير المنجز في هذا اليوم '+ranges(pending)+'</small>':''):''}
  ${group.length?'<details><summary>بداية الورد ونهايته</summary>'+edges(group,'r')+'</details>':''}
- ${date===d&&screen!=='r'&&group.length?btn('فتح المراجعة',"$('modal').close();go('r')",'primary full'):''}
+ ${i===a.index&&screen!=='r'&&group.length?btn('فتح المراجعة',"$('modal').close();go('r')",'primary full'):''}
  ${btn('إغلاق',"$('modal').close()",'full')}`
  m.showModal();m.scrollTop=0
 }

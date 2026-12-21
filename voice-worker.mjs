@@ -18,7 +18,7 @@ async function receive(m){
     const w=e.observed[0]?.word
     if(e.state==='locked'&&within(w)){
      seen=true;point=w
-     postMessage({type:'place',a:w.ayah,w:w.word})
+     postMessage({type:'place',a:w.ayah,w:w.word,final:w.ayah===range.toAyah&&w.word===ayah(w.ayah).length})
     }
    }else if(e.type==='checker'&&within(e.location))postMessage({type:'flag',id:e.id,state:e.state,item:format(e)})
   })
