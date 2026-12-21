@@ -127,7 +127,15 @@ async function prepareVoice(b){
  v.worker=new Worker('./voice-worker.mjs',{type:'module'})
  v.worker.onerror=()=>failedVoice(v,'تعذّر تشغيل المحرك. تحقق من ملفات الإصدار ودعم المتصفح.')
  v.worker.onmessage=e=>voiceEvent(v,e.data)
- v.worker.postMessage({type:'load',list:v.list})
+ v.context=[]
+ if(v.list){
+ let [s,n]=v.list[0]
+ while(v.context.length<7&&(s>1||n>1)){
+ if(--n===0)n=lengths[--s-1]
+ v.context.unshift([s,n])
+ }
+ }
+ v.worker.postMessage({type:'load',list:v.list,context:v.context})
  }catch(err){failedVoice(v,'تعذّر تجهيز التسميع. '+esc(err.message))}
 }
 function voiceTitle(v){
@@ -136,16 +144,32 @@ function voiceTitle(v){
 function voiceEvent(v,m){
  if(v!==voice)return
  if(m.type==='error')return failedVoice(v,'تعذرت معالجة الصوت. احذف ملفات التسميع من الإعدادات وأعد تجهيزها.')
+ if(m.type==='sought'){
+ v.seeking=false;v.reached=false
+ $('vPlace').textContent='ابدأ من '+verseName(v,m.at)
+ $('vFlag').textContent='بانتظار التحقق من القراءة'
+ return
+ }
+ if(v.seeking&&m.type!=='ack')return
+ if(m.type==='search'||m.type==='context'){
+ v.uncertain=true;v.reached=false
+ $('vPlace').textContent=m.verse?names[m.verse[0]-1]+' · الآية '+m.verse[1]+' · قبل بداية التسميع':'جارٍ تحديد موضع القراءة…'
+ $('vFlag').textContent='التقييم معلّق مؤقتًا'
+ $('vHint').textContent=''
+ return
+ }
  if(m.type==='ready'){
  $('modal').innerHTML='<h3>'+voiceTitle(v)+'</h3><small>'+(v.onlineOnly?'مساحة التخزين غير كافية. يلزم الاتصال لتحميل الملفات غير المخزنة. ':'')+'المحرك جاهز. اسمح بالميكروفون عند الطلب وابدأ القراءة بعد ظهور إشارة الاستماع.</small>'+btn('بدء التسميع','recordVoice(this)','full primary')+btn('إغلاق','exitVoice()','full')
  }else if(m.type==='place'){
  if(v.list){
  const [s,n,p]=v.list[m.a-1]
+ if(v.uncertain||m.a!==v.last)$('vFlag').textContent=''
+ v.uncertain=false
  if(m.final&&m.a===v.list.length)v.reached=true
  if(v.last!==m.a){v.last=m.a;v.covered.add(v.offset+m.a);checkpoint(v)}
  $('vPlace').textContent=names[s-1]+' · الآية '+n+' · الوجه '+p
  $('vHint').textContent=''
- if(m.final&&v.k==='r'&&v.covered.size===v.total&&!v.stopping){stopVoice()}
+ if(!v.picking&&m.final&&v.k==='r'&&v.covered.size===v.total&&!v.stopping){stopVoice()}
  return
  }
  if(m.a!==v.last){v.last=m.a;save({...state,resume:{...state.resume,[v.k]:{...v.range,at:m.a}}})}
@@ -178,7 +202,7 @@ async function recordVoice(b){
  tap.port.onmessage=({data:pcm})=>{
  if(voice!==v||v.ended)return
  if(pcm===null){finishStream(v);return}
- if(!pcm.length)return
+ if(!pcm.length||v.seeking||v.picking)return
  v.queue+=pcm.length/ctx.sampleRate
  if(v.queue>15)return failedVoice(v,'تعذرت المتابعة المباشرة بسبب بطء المعالجة. لم يُسجّل إنجاز.')
  v.worker.postMessage({type:'pcm',pcm,rate:ctx.sampleRate},[pcm.buffer])
@@ -187,6 +211,7 @@ async function recordVoice(b){
  ctx.createMediaStreamSource(stream).connect(tap).connect(mute).connect(ctx.destination)
  $('modal').innerHTML=`<h3>${voiceTitle(v)}</h3><div class="voiceLive"><strong>● جارٍ الاستماع</strong><p id="vPlace">ابدأ القراءة غيبًا</p><b id="vHint"></b><p role="status" id="vFlag"></p></div>
  ${btn('لقّنّي الكلمة التالية',"voice.hints++;if(voice.list)checkpoint(voice);voice.worker.postMessage({type:'hint'})",'full')}
+ ${v.list?btn('تصحيح موضع القراءة','pickPosition()','full')+'<div id="positionBox" hidden></div>':''}
  ${v.list?btn('إيقاف مؤقت وحفظ الموضع','pauseVoice()','full'):''}
  ${btn('إنهاء ومراجعة التنبيهات','stopVoice()','full primary')}${btn('إغلاق','exitVoice()','full')}`
  const track=stream.getAudioTracks()[0]
@@ -194,8 +219,28 @@ async function recordVoice(b){
  if(v.list){track.onmute=track.onended;ctx.onstatechange=()=>{if(ctx.state==='interrupted')track.onended()}}
  }catch{failedVoice(v,'تعذّر فتح الميكروفون. تحقق من إذن الموقع ودعم المتصفح للصوت.')}
 }
+function verseName(v,i){
+ const [s,n]=i>0?v.list[i-1]:v.context[v.context.length+i-1]
+ return names[s-1]+' · '+n+(i<1?' (قبل البداية)':'')
+}
+function pickPosition(){
+ const v=voice
+ if(v.stopping||v.seeking)return
+ v.picking=true
+ const el=$('positionBox')
+ el.hidden=false;el.innerHTML='<label>أوقف القراءة واختر موضعك<select id="voiceAt">'+options(seq(1-v.context.length,v.context.length+v.list.length).map(i=>[i,verseName(v,i)]),v.last||1)+'</select></label><small>الاختيار لا يسجّل إنجازًا. انتظر إشارة البدء.</small>'+btn('اعتماد الموضع','seekPosition()','full primary')+btn('رجوع', "voice.picking=false;$('positionBox').hidden=true",'full')
+ el.scrollIntoView({block:'nearest'})
+}
+function seekPosition(){
+ const v=voice,at=+$('voiceAt').value
+ if(v.stopping||v.seeking||!Number.isInteger(at)||at<1-v.context.length||at>v.list.length)return
+ v.seeking=true;v.picking=false;v.uncertain=true
+ $('positionBox').hidden=true;$('vPlace').textContent='جارٍ ضبط الموضع…'
+ $('vHint').textContent='';$('vFlag').textContent=''
+ v.worker.postMessage({type:'seek',at})
+}
 function stopVoice(){
- const v=voice;if(!v?.tap||v.stopping)return
+ const v=voice;if(!v?.tap||v.stopping||v.seeking)return
  v.stopping=true;v.tap.port.postMessage('flush')
  v.stream.getTracks().forEach(t=>t.stop())
  v.timer=setTimeout(()=>finishStream(v),350)
