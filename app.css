@@ -139,3 +139,49 @@ dialog.voicePanel{max-height:85dvh;overflow:auto;border-radius:24px}
 .rd-empty span{border-style:dashed}
 .roundDays [aria-current] span{outline:2px solid #bf9235;outline-offset:1px}
 @media(max-width:370px){.roundBox{padding:10px}.roundHead{font-size:14px}.roundHead b{font-size:13px}}
+
+/* Daily overview and reading mode */
+.start,.bookTools button,.markRow button,.picks label{display:flex;align-items:center;justify-content:center;gap:10px}
+.tasksTitle,.bookTop,.pageMove,.bookTools,.markRow,.picks{display:flex;align-items:center;justify-content:space-between}
+.tasksTitle h2{margin:15px 0 5px}
+.tasksTitle button{font-size:16px;color:var(--title);min-height:44px;margin-top:10px}
+.compactRound{width:100%;border-radius:20px;background:var(--surface);box-shadow:var(--shadow);border:1px solid var(--line)}
+.row{font-size:18px;height:clamp(51px,7.4dvh,68px)}
+nav button{font-size:13px}
+small,.roundHead b{font-size:15px}
+#reader{width:min(100%,540px);margin:auto;height:100dvh;padding:env(safe-area-inset-top) 0 calc(var(--safe) + 85px);display:flex;flex-direction:column}
+.bookTop{background:linear-gradient(125deg,#176756,#063f36);color:#fff;padding:0 12px;border-radius:0 0 22px 22px;margin-bottom:13px}
+.bookTop button,.pageMove button{min-width:44px;min-height:46px;font-size:30px}
+.bookTop button:nth-child(2),.pageMove button:nth-child(2){font-weight:bold;font-size:18px}
+.bookTop button:last-child{display:grid;place-items:center}
+#paper{background:#fffaf0;color:#151d18;flex:1;min-height:0;margin:0 12px;outline:1px solid #b69651;outline-offset:3px;border:1px solid #dfc892;border-radius:6px;text-align:center;display:grid;grid-template:100% / 100%;align-items:center;touch-action:pan-y pinch-zoom;cursor:pointer}
+#scan{object-fit:contain;width:100%;height:100%;mix-blend-mode:multiply;user-select:none;-webkit-user-drag:none}
+.textPage#paper{display:block;overflow:auto;padding:10px}
+#plain{color:#142922}#plain strong{display:block;color:#075544}
+#reader.quiet{padding:calc(7px + env(safe-area-inset-top)) 0 calc(7px + var(--safe));width:100%}
+.quiet>:not(#paper){display:none}
+.pageMove{justify-content:space-around;color:var(--title);margin-top:4px}
+.pageMove small{display:inline;font-weight:normal}
+.pageMove button:disabled{opacity:.3}
+.bookTools{border:1px solid var(--line);border-radius:22px;background:var(--surface);margin:0 12px 6px;padding:5px 9px;color:var(--title);font-weight:bold}
+.bookTools button{min-height:44px;flex:1}
+.bookTools button+button{background:#075544;color:white;border-radius:16px}
+.markRow{border-top:1px solid var(--line);padding:10px 0}
+.markRow button{text-align:right;min-width:44px;min-height:44px;font-weight:bold}
+.markRow button:first-child{flex:1;justify-content:flex-start}
+.markRow small{font-weight:normal}
+.picks{padding:12px 0}
+.picks input[type=radio]{position:absolute;opacity:0;width:44px;height:44px}
+.picks label{border:2px solid transparent;width:44px;height:44px;border-radius:14px}
+.picks label:has(:checked){border-color:currentColor}
+.picks label:focus-within{outline:2px solid currentColor}
+#bookName{font:inherit;width:100%;max-width:none}
+#modal:has(.markRow),#modal:has(#bookForm){margin:auto auto 0;width:min(100%,510px);border-radius:25px 25px 0 0;padding-bottom:calc(16px + var(--safe))}
+#voiceAt,#fromVerse{font-size:17px;max-width:100%}
+@media(max-height:780px){.row{height:50px}.start{margin-top:8px}.progress{padding:9px 0}.tasksTitle h2{margin:9px 0 0}header{padding-top:calc(15px + env(safe-area-inset-top))}}
+@media(orientation:landscape) and (max-height:540px){#reader,#reader.quiet{height:auto}#paper{height:auto;flex:auto;aspect-ratio:1024/1656}}
+#markPage,#jumpPage{width:7em;max-width:50%}
+#bookForm label.line{white-space:nowrap}
+#bookName{background:var(--ivory);color:var(--text);padding:8px 12px;border:1px solid var(--line);border-radius:14px}
+.picks label{position:relative}
+#modal .picks input[type=radio]{inset:0;margin:0;width:100%;height:100%;cursor:pointer}
