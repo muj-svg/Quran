@@ -1,7 +1,7 @@
 function home(){return `
-<header><h1>ورد اليوم</h1><time></time></header>
+<header class="todayDate"><time></time></header>
 <main><button class="progress"><svg class="gauge" width="86" height="86" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle id="arc" cx="50" cy="50" r="44" pathLength="100"/><text x="50" y="58" text-anchor="middle"></text></svg><div>تقدم الحفظ<span dir="ltr"></span></div></button>
-${cycleCard()}<div class="tasksTitle"><h2>مهام اليوم</h2><button aria-label="تفاصيل الورد والعرض الأسبوعي" onclick="go('wird')">التفاصيل ‹</button></div><div id="list"></div><button class="start" onclick="freeStart()"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>التسميع الحر</button></main>`}
+${cycleCard()}${linkingCard()}<div class="tasksTitle"><h2>مهام اليوم</h2><button aria-label="تفاصيل الورد والعرض الأسبوعي" onclick="go('wird')">التفاصيل ‹</button></div><div id="list"></div><button class="start" onclick="freeStart()"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>التسميع الحر</button></main>`}
 const $=id=>document.getElementById(id),key='ward-v1',backup=key+'-rollback',root=$('app')
 let state,raw,locked=false,d=today(),a,screen='home',arg=0,stack=[],focusMode=false,timer,trial,tab='week'
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -269,7 +269,7 @@ function settings(){
  <label class="upload">استعادة من ملف<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0]);this.value=''"></label>
  ${btn('الرجوع إلى آخر نسخة محلية','rollback()','full')}</section>
  <section><details><summary>منهجية تكرار وحساب الورد</summary><p>توحيد المسار والعدّاد المفتوح تخصيص خارج المنهج الأصلي. تكرار الأمس 5 مرات. الربط مرة غيبًا والمراجعة كل 6 أيام وفق الجدول الزمني افتراضيًا. يبدأ الأسبوع السبت.</p><p>النصاب من 0 إلى 10 أوجه. التغيير والتوقف وتجميع الفائت والتقييم والعرض الأسبوعي والمحاكاة توسعات تنظيمية. عند التوقف يستمر احتساب الأيام، ويُقدَّم الفائت في الجولة التالية دون مضاعفة.</p><p>التحقق من التسجيل والتفسير يدوي. التقييم يحدده المستخدم.</p></details>
- <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.7.0 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
+ <small>نصوص الآيات بالرسم العثماني · <a href="https://quran.com/">Quran.com</a> · خط أميري قرآن<br>السراج في بيان غريب القرآن · د. محمد الخضيري<br>المصدر <a href="https://quranpedia.net">الموسوعة القرآنية quranpedia.net</a> · 2026-08-10</small><small id="net">الإصدار 18.8.0 · ${navigator.onLine?'متصل':'دون اتصال'}</small></section>`
 }
 function download(){
  const blob=new Blob([locked?raw:JSON.stringify(state)],{type:'application/json'}),anchor=document.createElement('a')
@@ -362,14 +362,35 @@ function reviewDays(p,dayIndex,checks){
  })
  return {days,total:pool.size,done:reviewed.size,index:p.index+1,number:1+(p.round-p.base)/6}
 }
+// Rank only pages currently assigned by plan(). Never advance the review cursor here.
+function nearestLink(){
+ const pages=new Set(a.l)
+ if(a.progress){
+  const candidates=a.l.map(p=>[p,a.progress.get(p)]).filter(([,x])=>x&&!x.needs)
+  candidates.sort(([,x],[,y])=>x.ready-y.ready||y.days.length-x.days.length||x.first-y.first)
+  return candidates[0]?.[0]
+ }
+ // In calendar mode the earliest memorized page is eligible first, with ties possible.
+ return a.a.flatMap(entry=>entry.pages).find(p=>pages.has(p))
+}
+function linkingCard(){
+ const total=a.l.length,done=a.l.filter(p=>checked('l',p)).length
+ const nearest=nearestLink()
+ return `<button class="roundBox linkSummary" onclick="go('l')">
+ <span class="roundHead"><strong>الربط اليومي</strong><b>${total===1?'وجه واحد':total===2?'وجهان':total+' '+(total>=3&&total<=10?'أوجه':'وجهًا')}</b></span>
+ ${total?`<span class="linkMeter"><span style="width:${100*done/total}%"></span></span>
+ <span class="roundFoot"><span>المنجز اليوم <b>${done}</b> من <b>${total}</b></span><span>المتبقي <b>${total-done}</b></span></span>
+ <span class="linkNext">${nearest?'<span>أقرب وجه للانتقال إلى المراجعة</span><b>الوجه '+nearest+' ‹</b>':'تقييم الثبات مطلوب قبل الانتقال ‹'}</span>`:'<small>لا توجد أوجه للربط اليوم</small>'}
+ </button>`
+}
 function cycleCard(){
- if(!a.groups.length)return screen==='home'?'':'<section>تبدأ دورة المراجعة '+(Number.isFinite(a.base)?fmt(a.base):'عند دخول أول وجه للمراجعة')+'</section>'
+ if(!a.groups.length)return '<section class="roundBox">تبدأ دورة المراجعة '+(Number.isFinite(a.base)?fmt(a.base):'عند دخول أول وجه للمراجعة')+'</section>'
  const c=reviewDays(a,d,state.checks)
- if(screen==='home')return `<button class="roundBox roundHead compactRound" onclick="tab='cycle';go('plan')"><strong>دورة المراجعة ${c.number}</strong><b>اليوم ${c.index} من 6</b></button>`
+ const head=screen==='home'?`<button class="roundHead reviewHeading" onclick="tab='cycle';go('plan')">`:'<div class="roundHead">'
  const dateText=n=>new Intl.DateTimeFormat('ar-SA-u-ca-gregory-nu-latn',{day:'numeric',month:'long',timeZone:'UTC'}).format(n*86400000)
  const titles={ok:'مكتمل',late:'غير مكتمل',empty:'بلا ورد',next:'متوقع',now:'قيد الإنجاز'}
  return `<section class="roundBox" aria-label="دورة المراجعة">
- <div class="roundHead"><strong>دورة المراجعة ${c.number}</strong><b>اليوم ${c.index} من 6</b></div>
+ ${head}<strong>دورة المراجعة ${c.number}</strong><b>اليوم ${c.index} من 6</b>${screen==='home'?'</button>':'</div>'}
  <div class="roundDates">${dateText(a.cycle)} – ${dateText(a.days[5].date)}</div>
  <div class="roundDays">${c.days.map(({date,status},i)=>`<button class="rd-${status}" ${i===a.index?'aria-current="step"':''} aria-label="اليوم ${i+1}، ${titles[status]}" onclick="cycleDay(${i})"><span>${i+1}${status==='ok'?' ✓':status==='late'?' !':''}</span></button>`).join('')}</div>
  <div class="roundFoot"><span>راجعت <b>${c.done}</b> من ${c.total} وجهًا</span><span>المتبقي <b>${c.total-c.done}</b></span></div></section>`

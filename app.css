@@ -185,3 +185,26 @@ small,.roundHead b{font-size:15px}
 #bookName{background:var(--ivory);color:var(--text);padding:8px 12px;border:1px solid var(--line);border-radius:14px}
 .picks label{position:relative}
 #modal .picks input[type=radio]{inset:0;margin:0;width:100%;height:100%;cursor:pointer}
+.todayDate{padding:calc(env(safe-area-inset-top) + 17px) 10px 74px}
+.todayDate time{display:block;font-size:clamp(14px,3.7vw,17px)}
+.todayDate+main .progress{padding:8px 4px}
+.todayDate+main .gauge{height:70px;width:70px}
+.todayDate+main .row{height:clamp(49px,5.9dvh,60px)}
+.todayDate+main .start{margin-top:10px}
+.todayDate+main .roundHead strong{font-size:18px}
+.todayDate+main .roundFoot,.todayDate+main .roundDates{font-size:14px}
+.reviewHeading{width:100%;min-height:30px}
+.linkSummary{display:block;text-align:right;background:var(--surface);border:1px solid var(--line);border-radius:21px;box-shadow:var(--shadow);margin:12px 0 0;width:100%}
+.linkMeter,.linkMeter span{display:block;height:9px;border-radius:12px}
+.linkMeter{background:var(--track);margin:12px 0 9px}
+.linkMeter span{background:#148264}
+.linkNext{border-top:1px solid var(--line);padding-top:9px;margin-top:9px;font-size:15px;color:var(--title);display:flex;align-items:center;justify-content:space-between;gap:5px}
+.linkNext b{white-space:nowrap}
+@media(max-height:895px){
+ .todayDate{padding-top:calc(env(safe-area-inset-top) + 10px);padding-bottom:67px}
+ .todayDate+main .roundBox{padding-block:8px;margin-top:9px}
+ .todayDate+main .tasksTitle h2{margin:6px 0 0}
+ .todayDate+main .tasksTitle button{margin-top:4px}
+ .todayDate+main .start{height:48px;margin-top:6px}
+ .todayDate+main .linkNext{margin-top:6px;padding-top:6px}
+}
